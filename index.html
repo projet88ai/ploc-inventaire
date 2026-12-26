@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="ploc:name" content="Inventaire de cave">
+<meta name="ploc:icon" content="checklist">
+<meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
+<meta name="author" content="your-github-username">
+<meta name="ploc:version" content="0.2.1">
+<meta name="ploc:category" content="cellar">
+<meta name="ploc:permissions" content="write">
+<title>Inventaire de cave</title>
+<style>
+    :root { color-scheme: light dark; --bg: #f5f0eb; --card: #fff; --text: #2c2c2c; --muted: #6b6462; --accent: #7b2d42; --on: #fff; --line: #e6dfd9; --ok: #2f6b45; --bad: #a83a1c; }
+    @media (prefers-color-scheme: dark) {
+        :root { --bg: #1c1a1b; --card: #2a2627; --text: #f1ecea; --muted: #b0a7a4; --accent: #e08a9f; --on: #1c1a1b; --line: #403a3b; --ok: #83c99b; --bad: #f09a7d; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); line-height: 1.4; }
+    h1 { color: var(--accent); margin: 0 0 4px; font-size: 1.4rem; }
+    h2 { font-size: 1.05rem; margin: 20px 0 8px; }
+    p { margin: 0 0 12px; }
+    .muted { color: var(--muted); font-size: .9rem; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+    button { font: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; background: var(--card); color: var(--text); cursor: pointer; }
+    button.main { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
+    button:disabled { opacity: .5; }
+    button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > button { flex: 1 1 auto; }
+    .tabs button[aria-pressed="true"], .locs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    .tabs { margin: 12px 0; }
+    .locs { margin: 0 -16px 12px; padding: 4px 16px; flex-wrap: nowrap; overflow-x: auto; }
+    .locs > button { flex: none; font-size: .9rem; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    li:last-child { border-bottom: 0; }
+    .name { font-weight: 600; overflow-wrap: anywhere; }
+    .place { color: var(--muted); font-size: .9rem; margin-bottom: 4px; }
+    .bottle { font-size: 1.25rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+    .ask { min-height: 5.6rem; }
+    .answer button { min-height: 56px; font-size: 1.1rem; flex: 1 1 0; }
+    .picks button { width: 100%; text-align: left; }
+    .picks li { padding: 4px 0; border: 0; }
+    .picks small { display: block; color: var(--muted); }
+    .grid { display: grid; gap: 5px; justify-content: center; }
+    .cell { min-height: 0; padding: 0; aspect-ratio: 1; width: 100%; border-radius: 50%; border: 2px solid var(--muted); font-size: .85rem; font-weight: 700; line-height: 1; display: grid; place-items: center; background: var(--card); }
+    .cell.empty { border: 1px dashed var(--muted); }
+    .cell.ok { border-color: var(--ok); color: var(--ok); }
+    .cell.bad { background: var(--bad); border-color: var(--bad); color: var(--card); }
+    .cell.now { outline: 3px solid var(--accent); outline-offset: 1px; }
+    .legend { margin: 12px 0 0; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+    .kpis b { display: block; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+    .kpis span { font-size: .8rem; color: var(--muted); }
+    select, input[type="search"] { font: inherit; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+    select { margin-top: 8px; }
+    label { display: block; margin: 16px 0 6px; }
+    .banner { border: 1px solid var(--accent); border-radius: 8px; padding: 10px 12px; font-size: .9rem; margin: 12px 0; }
+    dialog { border: 0; border-radius: 12px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); }
+    dialog::backdrop { background: rgba(0, 0, 0, .5); }
+    dialog p { white-space: pre-line; }
+</style>
+</head>
+<body>
+    <h1>Inventaire de cave</h1>
+    <p class="muted" id="summary">Chargement…</p>
+    <p class="banner" id="notice" role="status" hidden></p>
+
+    <section id="start" class="card" hidden>
+        <p>À chaque emplacement, dis si la bouteille prévue est bien là. Si ce n'est pas le cas, elle passe dans la table des écarts et tu indiques celle que tu trouves.</p>
+        <p class="muted">Rien n'est modifié dans PLOC avant ta validation finale.</p>
+        <div class="row"><button type="button" class="main" id="go">Commencer l'inventaire</button></div>
+    </section>
+
+    <section id="work" hidden>
+        <div class="row tabs">
+            <button type="button" id="tabCheck" aria-pressed="true">Contrôler</button>
+            <button type="button" id="tabGaps" aria-pressed="false">Écarts</button>
+        </div>
+        <div id="paneCheck">
+            <div class="row locs" id="locs"></div>
+            <div class="card" id="question" aria-live="polite"></div>
+            <div class="card" id="plan">
+                <div class="grid" id="grid"></div>
+                <p class="muted legend">✓ conforme, ! écart, ? bouteille à identifier, pointillés : prévu vide. Touche une case pour y aller ou corriger ta réponse.</p>
+            </div>
+        </div>
+        <div id="paneGaps" hidden>
+            <div class="card kpis" id="kpis"></div>
+            <div id="gaps"></div>
+            <p class="muted" id="applyHelp"></p>
+            <div class="row">
+                <button type="button" id="csv">Exporter en CSV</button>
+                <button type="button" class="main" id="apply">Corriger PLOC</button>
+            </div>
+            <div class="row" style="margin-top:24px"><button type="button" id="end">Terminer et effacer cet inventaire</button></div>
+        </div>
+    </section>
+
+    <dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
+
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const KEY = "inventaire-cave.v2.";
+    const LOOSE = "hors-casier";
+    // Slot status
+    const TODO = 0, OK = 1, UNKNOWN = 2, OTHER = 3;         // OTHER: something else is there (found = wine id, or null when empty)
+    // Why a bottle is missing: values of Order.OCCASION
+    const REASONS = [[128, "Introuvable"], [1, "Bue"], [4, "Offerte"], [16, "Cassée ou perdue"]];
+    const demo = typeof sdk === "undefined" || sdk.isMock;
+
+    let wines = new Map();      // id -> { id, name, vintage, bottles, info }
+    let racks = [];             // { id, name, rows, columns, direction, slots: [{ row, column, wineId }] }
+    // state = { startedAt, done, snap: {wineId: stock}, fixed: {wineId: 1}, locs: [loc] }
+    // loc = { id, name, rows, columns, direction, saved, slots: { key: { want, status, found, why } } }   key = "row|column", or "n1", "x1" outside racks
+    let state = null;
+    let current = 0, now = null, trail = [], busy = false;
+
+    // ---- Small helpers -------------------------------------------------------------------------------------------
+
+    function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined) node.textContent = text;    // user data: textContent only
+        return node;
+    }
+    function button(text, onClick, cls) {
+        const b = el("button", cls, text);
+        b.type = "button";
+        b.addEventListener("click", onClick);
+        return b;
+    }
+    function rowOf(...nodes) { const d = el("div", "row"); d.append(...nodes); return d; }
+    function notice(text) { $("notice").textContent = text || ""; $("notice").hidden = !text; }
+    function label(id) {
+        const w = wines.get(id);
+        return w ? w.name + (w.vintage ? " " + w.vintage : "") : "Vin supprimé de PLOC";
+    }
+    const plural = (n, one, many) => n + " " + (n > 1 ? many : one);
+    const fold = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const isLoose = loc => loc.id === LOOSE;
+    function spot(loc, key) {
+        if (isLoose(loc)) return "Hors casier";
+        const [row, column] = key.split("|").map(Number);
+        return loc.name + ", ligne " + (row + 1) + ", colonne " + (column + 1);
+    }
+
+    function ask(message, okLabel) {
+        if (!demo) return sdk.dialog.confirm({ message, okLabel, cancelLabel: "Annuler" });
+        $("dlgText").textContent = message;
+        $("dlgYes").textContent = okLabel;
+        $("dlg").showModal();
+        return new Promise(resolve => {
+            const close = value => { $("dlg").oncancel = null; $("dlg").close(); resolve(value); };
+            $("dlgYes").onclick = () => close(true);
+            $("dlgNo").onclick = () => close(false);
+            $("dlg").oncancel = e => { e.preventDefault(); close(false); };
+        });
+    }
+
+    /** Runs one action at a time and shows its error. */
+    async function run(action) {
+        if (busy) return;
+        busy = true;
+        try { await action(); } catch (e) {
+            notice(e.code === "PERMISSION_DENIED" ? "PLOC n'a pas autorisé cette action." : "Une erreur est survenue : " + e.message);
+        } finally { busy = false; }
+    }
+
+    // ---- Storage: one key per rack ---------------------------------------------------------------------------------
+
+    const store = {
+        get: key => demo ? null : sdk.storage.get(KEY + key),
+        set: async (key, value) => { if (!demo) await sdk.storage.set(KEY + key, value); },
+        remove: async key => { if (!demo) await sdk.storage.remove(KEY + key); }
+    };
+    let writes = Promise.resolve();
+    function queue(write) {
+        writes = writes.then(write).catch(() => notice("L'inventaire n'a pas pu être enregistré. Garde cette page ouverte et exporte le CSV avant de la fermer."));
+        return writes;
+    }
+    const saveLoc = loc => queue(() => store.set("loc." + loc.id, loc));
+    const saveMeta = () => queue(() => store.set("session", { startedAt: state.startedAt, done: state.done, snap: state.snap, fixed: state.fixed, locs: state.locs.map(l => l.id) }));
+    async function restore() {
+        const meta = await store.get("session");
+        if (!meta) return;
+        const locs = [];
+        for (const id of meta.locs) {
+            const loc = await store.get("loc." + id);
+            if (!loc) return notice("L'inventaire précédent est incomplet, il faut en commencer un nouveau.");
+            locs.push(loc);
+        }
+        state = Object.assign(meta, { locs });
+    }
+
+    // ---- Cellar ---------------------------------------------------------------------------------------------------
+
+    const slotsOf = rack => [...(rack.rackItems || [])].map(i => ({ row: i.row, column: i.column, wineId: i.wine?.id || null }));
+
+    async function loadCellar() {
+        const list = demo ? DEMO.wines : (await sdk.cellar.wine.getAll()).toArray();
+        const names = new Map();                            // appellations and colors: only to tell two bottles apart
+        if (!demo) for (const kind of ["appellation", "color"]) {
+            try { for (const m of (await sdk.cellar[kind].getAll()).toArray()) names.set(kind + m.id, m.name); } catch (e) { /* optional */ }
+        }
+        wines = new Map(list.map(w => [w.id, {
+            id: w.id, name: [w.name || "Sans nom", w.cuvee].filter(Boolean).join(" · "), vintage: w.vintage || null, bottles: w.bottles || 0,
+            info: demo ? w.info : [names.get("appellation" + w.appellationId), names.get("color" + w.colorId)].filter(Boolean).join(", ")
+        }]));
+        const all = demo ? DEMO.racks : (await sdk.cellar.rack.getAll()).toArray();
+        racks = all.map(r => ({ id: r.id, name: r.name || "Casier", rows: r.rows || 0, columns: r.columns || 0, direction: r.gridDirection || 1, slots: slotsOf(r) }));
+    }
+
+    const freshSlot = want => ({ want, status: TODO, found: null, why: REASONS[0][0] });
+
+    function newSession() {
+        const snap = {}, racked = {}, locs = [];
+        for (const w of wines.values()) if (w.bottles > 0) snap[w.id] = w.bottles;
+        for (const r of racks) {
+            if (!r.slots.length) continue;
+            const slots = {};
+            for (const s of r.slots) {
+                slots[s.row + "|" + s.column] = freshSlot(s.wineId);
+                if (!s.wineId) continue;
+                racked[s.wineId] = (racked[s.wineId] || 0) + 1;
+                snap[s.wineId] ??= wines.get(s.wineId)?.bottles || 0;
+            }
+            locs.push({ id: r.id, name: r.name, rows: r.rows, columns: r.columns, direction: r.direction, saved: false, slots });
+        }
+        const slots = {};
+        let n = 0;
+        for (const id of Object.keys(snap).sort((a, b) => label(a).localeCompare(label(b), "fr")))
+            for (let i = racked[id] || 0; i < snap[id]; i++) slots["n" + (++n)] = freshSlot(id);
+        locs.push({ id: LOOSE, name: "Hors casier", saved: false, slots });
+        state = { startedAt: Date.now(), done: false, snap, fixed: {}, locs };
+    }
+
+    // ---- Reading the answers ----------------------------------------------------------------------------------------
+
+    /** What is really in a slot: a wine id, or null. Only meaningful when it is checked and identified. */
+    const actual = s => s.status === OK ? s.want : s.status === OTHER ? s.found : null;
+
+    /** Slot keys in the order of the screen: PLOC can flip the rows (3, 4) or the columns (2, 4) of a rack. */
+    function keysOf(loc) {
+        if (isLoose(loc)) return Object.keys(loc.slots);
+        const line = (n, flip) => Array.from({ length: n }, (_, i) => flip ? n - 1 - i : i), keys = [];
+        for (const row of line(loc.rows, loc.direction >= 3)) for (const column of line(loc.columns, loc.direction === 2 || loc.direction === 4))
+            if (loc.slots[row + "|" + column]) keys.push(row + "|" + column);
+        return keys;
+    }
+
+    /** The gap table: moved bottles are paired by wine, what remains is missing or extra. */
+    function gapTable() {
+        const out = { moved: [], missing: [], extra: [], unknown: [], todo: 0, checked: 0, right: 0, counted: {} };
+        const lost = [], found = [];
+        for (const loc of state.locs) for (const key of keysOf(loc)) {
+            const s = loc.slots[key], at = { loc, key, slot: s };
+            if (s.status === TODO) { out.todo++; continue; }
+            if (s.want || s.status !== OK) out.checked++;
+            if (s.status === OK && s.want) out.right++;
+            if (s.status === UNKNOWN) out.unknown.push(at);
+            const here = actual(s);
+            if (here) out.counted[here] = (out.counted[here] || 0) + 1;
+            if (s.want && here !== s.want) lost.push(at);
+            if (here && here !== s.want) found.push(at);
+        }
+        for (const f of found) {
+            const i = lost.findIndex(l => l.slot.want === f.slot.found);
+            if (i < 0) out.extra.push(f); else out.moved.push({ from: lost.splice(i, 1)[0], to: f });
+        }
+        out.missing = lost;
+        // Wines whose stock in PLOC does not match its own racks, whatever the answers.
+        out.touched = [...new Set([...Object.keys(state.snap), ...Object.keys(out.counted)])];
+        return out;
+    }
+
+    // ---- Screens --------------------------------------------------------------------------------------------------
+
+    function render() {
+        $("start").hidden = !!state;
+        $("work").hidden = !state;
+        if (state) { renderCheck(); renderGaps(); return; }
+        let n = 0;
+        for (const w of wines.values()) n += w.bottles;
+        $("summary").textContent = plural(n, "bouteille", "bouteilles") + " dans PLOC, " + plural(racks.length, "casier", "casiers");
+    }
+
+    function next() {
+        const loc = state.locs[current], keys = keysOf(loc), from = keys.indexOf(now) + 1;
+        const open = k => loc.slots[k].want && loc.slots[k].status === TODO;
+        now = keys.slice(from).find(open) ?? keys.find(open) ?? null;
+    }
+    function goTo(i) { current = i; now = null; trail = []; next(); renderCheck(); }
+
+    function answer(loc, key, status, found = null) {
+        const s = loc.slots[key];
+        s.status = status; s.found = found;
+        if (loc.saved || Object.keys(state.fixed).length) { loc.saved = false; state.fixed = {}; saveMeta(); }   // answer changed after a stopped correction
+        saveLoc(loc);
+        if (trail[trail.length - 1] !== key) trail.push(key);
+    }
+
+    function renderCheck() {
+        const loc = state.locs[current];
+        let left = 0;
+        $("locs").replaceChildren(...state.locs.map((l, i) => {
+            const all = Object.values(l.slots), n = all.filter(s => s.status !== TODO).length;
+            left += all.length - n;
+            const b = button(l.name + " " + n + "/" + all.length, () => goTo(i));
+            b.setAttribute("aria-pressed", String(i === current));
+            return b;
+        }));
+        const chip = $("locs").children[current];           // keeps the current rack visible in the strip
+        $("locs").scrollLeft = chip.offsetLeft - ($("locs").clientWidth - chip.offsetWidth) / 2;
+        $("summary").textContent = "Commencé le " + new Date(state.startedAt).toLocaleDateString("fr-FR") + ". " + (left ? plural(left, "emplacement à contrôler", "emplacements à contrôler") : "Tout est contrôlé");
+        renderQuestion(loc);
+        renderPlan(loc);
+    }
+
+    function renderPlan(loc) {
+        $("plan").hidden = !Object.keys(loc.slots).length;
+        const columns = isLoose(loc) ? 7 : loc.columns, keys = keysOf(loc);
+        $("grid").style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 44px))";
+        $("grid").replaceChildren(...keys.map((key, i) => {
+            const s = loc.slots[key];
+            const mark = s.status === TODO ? "" : s.status === OK ? "✓" : s.status === UNKNOWN ? "?" : "!";
+            const cls = "cell" + (s.want ? "" : " empty") + (s.status === OK ? " ok" : s.status === TODO ? "" : " bad") + (key === now ? " now" : "");
+            const b = button(mark, () => { if (!state.done) { now = key; renderCheck(); $("question").scrollIntoView({ block: "nearest" }); } }, cls);
+            const said = s.status === TODO ? "à contrôler" : s.status === OK ? "conforme" : s.status === UNKNOWN ? "à identifier" : s.found ? "trouvé " + label(s.found) : "vide";
+            b.setAttribute("aria-label", spot(loc, key) + ", prévu " + (s.want ? label(s.want) : "vide") + ", " + said);
+            if (!isLoose(loc)) {
+                const [row, column] = key.split("|").map(Number);   // keeps the holes of the rack
+                b.style.gridRow = String(1 + (loc.direction >= 3 ? loc.rows - 1 - row : row));
+                b.style.gridColumn = String(1 + (loc.direction === 2 || loc.direction === 4 ? loc.columns - 1 - column : column));
+            }
+            return b;
+        }));
+    }
+
+    function renderQuestion(loc) {
+        const box = $("question"), key = now, s = key && loc.slots[key];
+        box.replaceChildren();
+        const advance = () => { next(); renderCheck(); };
+        const back = () => { now = trail.pop(); renderCheck(); };
+        const footer = () => { if (trail.length && !state.done) { const r = rowOf(button("Revenir à la réponse précédente", back)); r.style.marginTop = "12px"; box.append(r); } };
+
+        if (state.done) return box.append(el("p", "", "PLOC est à jour. Tu peux exporter le résultat ou terminer dans l'onglet Écarts."));
+
+        if (!s) {
+            const empties = Object.values(loc.slots).filter(e => !e.want && e.status === TODO);
+            if (empties.length) {
+                const q = el("div", "ask");
+                q.append(el("div", "place", loc.name), el("div", "bottle", empties.length > 1 ? "Ces " + empties.length + " emplacements sont prévus vides. C'est bien le cas ?" : "Cet emplacement est prévu vide. C'est bien le cas ?"));
+                box.append(q, el("p", "muted", "S'il y a une bouteille dans l'un d'eux, touche d'abord sa case en pointillés sur le plan."),
+                    rowOf(button("Oui, vides", () => { for (const e of empties) e.status = OK; saveLoc(loc); advance(); }, "main")));
+            } else {
+                const i = state.locs.findIndex(l => Object.values(l.slots).some(e => e.status === TODO));
+                const size = Object.keys(loc.slots).length;
+                box.append(el("p", "bottle", size ? loc.name + " : tout est contrôlé" : "Aucune bouteille prévue hors casier"));
+                if (i >= 0) box.append(rowOf(button("Continuer avec " + state.locs[i].name, () => goTo(i), "main")));
+                else box.append(rowOf(button("Voir les écarts", () => tab(true), "main")));
+            }
+            if (isLoose(loc)) {
+                const r = rowOf(button("J'ai trouvé une autre bouteille ici", () => {
+                    let n = 1; while (loc.slots["x" + n]) n++;
+                    renderPicker(box, loc, null, id => { loc.slots["x" + n] = Object.assign(freshSlot(null)); answer(loc, "x" + n, OTHER, id); renderCheck(); });
+                }));
+                r.style.marginTop = "12px";
+                box.append(r);
+            }
+            return footer();
+        }
+
+        const q = el("div", "ask");
+        q.append(el("div", "place", spot(loc, key)));
+        if (s.want) {
+            q.append(el("div", "bottle", label(s.want)));
+            const info = wines.get(s.want)?.info;
+            if (info) q.append(el("div", "muted", info));
+        } else q.append(el("div", "bottle", s.found && isLoose(loc) ? label(s.found) : "Prévu vide"));
+        box.append(q);
+
+        if (s.status !== TODO && s.want) box.append(el("p", "muted", "Ta réponse : " + (s.status === OK ? "conforme." : s.status === UNKNOWN ? "autre bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "absente.")));
+
+        const answers = el("div", "row answer");
+        if (s.want) {
+            answers.append(
+                button("Oui", () => { answer(loc, key, OK); advance(); }, "main"),
+                button("Non", () => {
+                    if (isLoose(loc)) { answer(loc, key, OTHER, null); advance(); return; }
+                    answer(loc, key, UNKNOWN);              // the expected bottle is in the gap table from now on
+                    renderCheck();
+                    renderPicker(box, loc, key, id => { answer(loc, key, OTHER, id); advance(); });
+                }));
+        } else if (isLoose(loc)) {
+            answers.append(button("Retirer cette bouteille", () => { delete loc.slots[key]; trail = trail.filter(k => k !== key); saveLoc(loc); advance(); }));
+        } else {
+            answers.append(
+                button("Oui, vide", () => { answer(loc, key, OK); advance(); }, "main"),
+                button("Non, une bouteille", () => renderPicker(box, loc, key, id => { answer(loc, key, OTHER, id); advance(); })));
+        }
+        box.append(answers);
+
+        if (s.want && isLoose(loc)) {
+            const same = Object.values(loc.slots).filter(e => e.want === s.want && e.status === TODO);
+            if (same.length > 1) {
+                const r = rowOf(button("Les " + same.length + " bouteilles sont là", () => { for (const e of same) e.status = OK; saveLoc(loc); advance(); }));
+                r.style.marginTop = "8px";
+                box.append(r);
+            }
+        }
+        footer();
+    }
+
+    /** "What is there instead?": empty, a bottle of the gap table, or any wine of the database. */
+    function renderPicker(box, loc, key, choose) {
+        const slot = key && loc.slots[key];
+        box.replaceChildren();
+        box.append(el("div", "place", key ? spot(loc, key) : "Hors casier"));
+        if (slot?.want) box.append(el("p", "muted", label(slot.want) + " passe dans la table des écarts."));
+        box.append(el("div", "bottle", slot?.want ? "Qu'y a-t-il à la place ?" : "Quelle bouteille as-tu trouvée ?"));
+        const pick = id => {
+            if (id && !(id in state.snap)) { state.snap[id] = wines.get(id).bottles; saveMeta(); }
+            choose(id);
+        };
+        if (slot?.want) { const r = rowOf(button("Rien, c'est vide", () => pick(null))); r.style.marginTop = "12px"; box.append(r); }
+
+        const line = (id, note) => {
+            const li = el("li"), b = button(label(id), () => pick(id));
+            if (note) b.append(el("small", "", note));
+            li.append(b);
+            return li;
+        };
+        const lost = new Map();
+        for (const m of gapTable().missing) if (m.slot.want !== slot?.want) lost.set(m.slot.want, (lost.get(m.slot.want) || 0) + 1);
+        if (lost.size) {
+            const list = el("ul", "picks");
+            list.append(...[...lost].slice(0, 5).map(([id, n]) => line(id, plural(n, "bouteille à retrouver", "bouteilles à retrouver"))));
+            box.append(el("p", "muted", "Dans la table des écarts"), list);
+            list.previousSibling.style.margin = "16px 0 4px";
+        }
+
+        const input = el("input"), hits = el("ul", "picks"), title = el("label", "", "Chercher dans tes vins PLOC");
+        input.type = "search"; input.id = "q"; input.autocomplete = "off"; title.htmlFor = "q";
+        const search = () => {
+            const words = fold(input.value).split(/\s+/).filter(Boolean);
+            const found = input.value.trim().length < 2 ? [] : [...wines.values()]
+                .filter(w => w.id !== slot?.want && words.every(word => fold(label(w.id) + " " + w.info).includes(word)))
+                .sort((a, b) => (b.bottles > 0) - (a.bottles > 0) || label(a.id).localeCompare(label(b.id), "fr"));
+            hits.replaceChildren(...found.slice(0, 8).map(w => line(w.id, [w.info, w.bottles + " en stock"].filter(Boolean).join(", "))));
+            if (found.length > 8) hits.append(el("li", "muted", "Précise ta recherche pour voir les " + (found.length - 8) + " autres."));
+            if (input.value.trim().length >= 2 && !found.length) hits.append(el("li", "muted", "Aucun vin trouvé. Crée d'abord sa fiche dans PLOC ou scanne son étiquette, puis actualise."));
+        };
+        input.addEventListener("input", search);
+        const tools = rowOf(button("Scanner l'étiquette", () => run(scan)), button("Actualiser les vins", () => run(async () => { await loadCellar(); search(); notice("Liste des vins actualisée."); })));
+        tools.style.marginTop = "12px";
+        const later = rowOf(button(slot?.want ? "Identifier plus tard" : "Annuler", () => { if (slot?.want) next(); renderCheck(); }));
+        later.style.marginTop = "8px";
+        box.append(title, input, hits, tools, later);
+    }
+
+    function renderGaps() {
+        const t = gapTable();
+        const kpi = (big, small) => { const d = el("div"); d.append(el("b", "", String(big)), el("span", "", small)); return d; };
+        $("kpis").replaceChildren(
+            kpi(t.checked ? Math.floor(100 * t.right / t.checked) + " %" : "–", "conformes"),
+            kpi(t.missing.length, "à retrouver"), kpi(t.moved.length, "déplacées"), kpi(t.extra.length, "en trop"));
+
+        const block = (title, items) => {
+            if (!items.length) return [];
+            const card = el("div", "card"), ul = el("ul");
+            ul.append(...items);
+            card.append(ul);
+            return [el("h2", "", title), card];
+        };
+        const item = (name, text) => { const li = el("li"); li.append(el("div", "name", name), el("div", "muted", text)); return li; };
+        const open = at => { current = state.locs.indexOf(at.loc); now = at.key; trail = []; tab(false); renderCheck(); };
+
+        const missing = t.missing.map(m => {
+            const li = item(label(m.slot.want), "Prévue : " + spot(m.loc, m.key));
+            const select = el("select");
+            select.setAttribute("aria-label", "Motif pour " + label(m.slot.want));
+            for (const [value, text] of REASONS) { const o = el("option", "", text); o.value = value; select.append(o); }
+            select.value = String(m.slot.why);
+            select.disabled = state.done;
+            select.addEventListener("change", () => { m.slot.why = Number(select.value); saveLoc(m.loc); });
+            li.append(select);
+            return li;
+        });
+        const nodes = [
+            ...block("À identifier", t.unknown.map(u => {
+                const li = item(spot(u.loc, u.key), "Une autre bouteille que " + label(u.slot.want));
+                const r = rowOf(button("Identifier", () => open(u))); r.style.marginTop = "8px"; li.append(r);
+                return li;
+            })),
+            ...block("À retrouver", missing),
+            ...block("Déplacées", t.moved.map(m => item(label(m.to.slot.found), "Prévue : " + spot(m.from.loc, m.from.key) + ". Trouvée : " + spot(m.to.loc, m.to.key)))),
+            ...block("En trop", t.extra.map(x => item(label(x.slot.found), "Trouvée : " + spot(x.loc, x.key) + (t.todo ? ". À confirmer, le contrôle n'est pas fini" : "")))),
+            ...(t.todo ? [] : block("Stock à aligner", t.touched.filter(id => (t.counted[id] || 0) !== (state.snap[id] || 0) && !state.fixed[id])
+                .map(id => item(label(id), "PLOC : " + (state.snap[id] || 0) + ", réel : " + (t.counted[id] || 0)))))
+        ];
+        if (!nodes.length) { const c = el("div", "card"); c.append(el("p", "muted", t.checked ? "Aucun écart pour l'instant." : "Rien n'est encore contrôlé.")); nodes.push(c); }
+        $("gaps").replaceChildren(...nodes);
+
+        const work = changes(t);
+        $("apply").disabled = state.done || t.todo > 0 || t.unknown.length > 0 || !(work.locs.length || work.wines.length);
+        $("applyHelp").textContent = state.done ? "PLOC a été corrigé." : t.todo ? "Correction possible quand tout est contrôlé : il reste " + plural(t.todo, "emplacement.", "emplacements.")
+            : t.unknown.length ? "Identifie d'abord les bouteilles inconnues." : $("apply").disabled ? "Rien à corriger dans PLOC." : "";
+    }
+
+    function tab(gaps) {
+        $("paneCheck").hidden = gaps; $("paneGaps").hidden = !gaps;
+        $("tabCheck").setAttribute("aria-pressed", String(!gaps)); $("tabGaps").setAttribute("aria-pressed", String(gaps));
+        if (gaps) renderGaps(); else renderCheck();
+        scrollTo(0, 0);
+    }
+
+    // ---- Actions --------------------------------------------------------------------------------------------------
+
+    async function scan() {
+        if (demo) return notice("Démo : dans PLOC sur iPhone, ce bouton ouvre le scan d'étiquette de l'application.");
+        const info = await sdk.app.getInfo();
+        if (!sdk.observintoire?.startScan || !/ios|iphone|ipad/i.test(info.platform || "")) {
+            return notice("Le scan n'est pas disponible avec cette version de PLOC. Cherche le vin par son nom.");
+        }
+        await sdk.observintoire.startScan();                // PLOC shows the result itself and returns nothing
+        notice("Le résultat du scan s'affiche dans PLOC. Cherche ensuite le vin par son nom, après « Actualiser les vins » si tu viens de créer sa fiche.");
+    }
+
+    async function exportCsv() {
+        const cell = v => { let s = String(v); if (/^[=+@\-\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+        const t = gapTable(), kind = new Map();
+        for (const m of t.moved) { kind.set(m.from.slot, "Déplacée vers " + spot(m.to.loc, m.to.key)); }
+        const rows = [["Casier", "Ligne", "Colonne", "Prévu", "Trouvé", "Statut", "Motif"]];
+        for (const loc of state.locs) for (const key of keysOf(loc)) {
+            const s = loc.slots[key], [row, column] = isLoose(loc) ? ["", ""] : key.split("|").map(n => Number(n) + 1);
+            const lost = t.missing.some(m => m.slot === s);
+            const status = s.status === TODO ? "À contrôler" : s.status === OK ? "Conforme" : s.status === UNKNOWN ? "À identifier"
+                : [!s.want ? "" : kind.get(s) || "À retrouver", !s.found ? "" : t.extra.some(x => x.slot === s) ? "Trouvée en trop" : "Trouvée ici, prévue ailleurs"].filter(Boolean).join(" ; ");
+            rows.push([loc.name, row, column, s.want ? label(s.want) : "", actual(s) ? label(actual(s)) : "", status, lost ? REASONS.find(r => r[0] === s.why)[1] : ""]);
+        }
+        const text = "\ufeff" + rows.map(r => r.map(c => typeof c === "number" ? c : cell(c)).join(";")).join("\r\n");
+        const name = "inventaire-cave-" + new Date().toISOString().slice(0, 10) + ".csv";
+        if (demo) return notice("Démo : dans PLOC, ce bouton partage le fichier " + name + ".");
+        const file = await sdk.files.writeText(name, text);
+        if (!file) return notice("Le fichier CSV n'a pas pu être créé.");
+        await sdk.ui.shareFiles(file.path);
+    }
+
+    /** Racks to rewrite and wines whose stock must change. */
+    function changes(t) {
+        return {
+            locs: state.locs.filter(l => !isLoose(l) && !l.saved && Object.values(l.slots).some(s => s.status === OTHER)),
+            wines: t.touched.filter(id => !state.fixed[id] && (t.counted[id] || 0) !== (state.snap[id] || 0))
+        };
+    }
+
+    const io = {
+        rack: async id => demo ? DEMO.racks.find(r => r.id === id) : sdk.cellar.rack.get(id),
+        stock: async id => demo ? DEMO.wines.find(w => w.id === id).bottles : (await sdk.cellar.wine.get(id))?.bottles || 0,
+        /** Puts the given wines in the slots of a rack: { key: wineId | null }. */
+        async fill(id, wanted) {
+            const rack = await io.rack(id);
+            for (const [key, wineId] of Object.entries(wanted)) {
+                const [row, column] = key.split("|").map(Number);
+                const slot = [...rack.rackItems].find(i => i.row === row && i.column === column);
+                slot.wine = !wineId ? null : demo ? { id: wineId } : await sdk.cellar.wine.get(wineId);
+            }
+            if (!demo) await rack.save();
+        },
+        /** Inventory movements of one wine. Returns them, to be able to undo. */
+        async move(id, plus, minusByReason) {
+            if (demo) { DEMO.wines.find(w => w.id === id).bottles += plus - minusByReason.reduce((n, m) => n + m[1], 0); return []; }
+            const made = [];
+            for (const [why, purchases, consumptions] of [...(plus ? [[REASONS[0][0], plus, 0]] : []), ...minusByReason.map(([w, n]) => [w, 0, n])]) {
+                const order = new Order();
+                Object.assign(order, { wine: id, date: new Date(), occasion: why, purchases, consumptions, comments: "Inventaire de cave" });
+                await order.save();
+                made.push(order);
+            }
+            return made;
+        }
+    };
+    const differs = (rack, slots, read) => {
+        const real = new Map(slotsOf(rack).map(s => [s.row + "|" + s.column, s.wineId]));
+        return Object.keys(slots).filter(key => (real.get(key) ?? null) !== (read(slots[key]) ?? null));
+    };
+
+    /** The cellar moved since the start: take what PLOC says now, and check those slots again. */
+    async function recheck(t) {
+        const names = [];
+        // Every rack and every wine, not only those to correct: an inventory can last several days.
+        for (const loc of state.locs) {
+            if (isLoose(loc) || loc.saved) continue;
+            const rack = await io.rack(loc.id);
+            if (!rack) throw new Error("le casier « " + loc.name + " » n'existe plus dans PLOC");
+            const keys = differs(rack, loc.slots, s => s.want);
+            if (!keys.length) continue;
+            const real = new Map(slotsOf(rack).map(s => [s.row + "|" + s.column, s.wineId]));
+            for (const key of keys) {
+                if (!real.has(key)) delete loc.slots[key];
+                else { loc.slots[key] = freshSlot(real.get(key)); if (real.get(key)) state.snap[real.get(key)] ??= await io.stock(real.get(key)); }
+            }
+            names.push(loc.name);
+            await saveLoc(loc);
+        }
+        await loadCellar();
+        for (const id of t.touched) {
+            const stock = wines.get(id)?.bottles || 0;
+            if (state.fixed[id] || stock === (state.snap[id] || 0)) continue;
+            state.snap[id] = stock;
+            names.push(label(id));
+            for (const loc of state.locs) { if (loc.saved) continue; let hit = false; for (const s of Object.values(loc.slots)) if (s.want === id || s.found === id) { s.status = TODO; s.found = null; hit = true; } if (hit) await saveLoc(loc); }
+        }
+        if (names.length) await saveMeta();
+        return names;
+    }
+
+    async function apply() {
+        const t = gapTable(), work = changes(t);
+        const cells = work.locs.reduce((n, l) => n + Object.values(l.slots).filter(s => s.status === OTHER).length, 0);
+        const plus = work.wines.reduce((n, id) => n + Math.max(0, (t.counted[id] || 0) - (state.snap[id] || 0)), 0);
+        const minus = work.wines.reduce((n, id) => n + Math.max(0, (state.snap[id] || 0) - (t.counted[id] || 0)), 0);
+        if (!await ask("Corriger PLOC ?\n\n" + plural(cells, "emplacement mis à jour", "emplacements mis à jour") + "\n"
+            + plural(minus, "bouteille sortie du stock", "bouteilles sorties du stock") + "\n" + plural(plus, "bouteille ajoutée au stock", "bouteilles ajoutées au stock"), "Corriger")) return;
+        $("apply").disabled = true;
+        notice("Vérification de la cave…");
+        const moved = await recheck(t);
+        if (moved.length) { render(); return notice("La cave a changé dans PLOC depuis le contrôle. Rien n'a été corrigé, contrôle à nouveau : " + [...new Set(moved)].join(", ") + "."); }
+        if (!demo && !await sdk.backup.createBackupFile()
+            && !await ask("La sauvegarde de la cave a échoué. Corriger quand même ?", "Corriger sans sauvegarde")) { render(); return notice("Correction annulée, rien n'a été modifié."); }
+
+        notice("Correction en cours, ne ferme pas la page…");
+        const hold = async () => { if (!demo && sdk.ploud?.lock) await sdk.ploud.lock(); };     // restarts the 2 minutes delay
+        try {
+            // 1. Racks: written in one go, then read again. Put back as they were if PLOC does not show what was asked.
+            for (const loc of work.locs) {
+                await hold();
+                const keys = Object.keys(loc.slots).filter(k => loc.slots[k].status === OTHER);
+                await io.fill(loc.id, Object.fromEntries(keys.map(k => [k, loc.slots[k].found])));
+                if (differs(await io.rack(loc.id), loc.slots, actual).length) {
+                    await io.fill(loc.id, Object.fromEntries(keys.map(k => [k, loc.slots[k].want])));
+                    const back = !differs(await io.rack(loc.id), loc.slots, s => s.want).length;
+                    throw new Error("PLOC n'a pas enregistré « " + loc.name + " » comme prévu. " + (back ? "Le casier a été remis comme avant" : "Vérifie ce casier, il n'a pas pu être remis comme avant"));
+                }
+                loc.saved = true;
+                await saveLoc(loc);
+            }
+            // 2. Stock: compared with what PLOC says now, in case saving a rack already changed it.
+            const concerned = new Set(work.wines);
+            for (const loc of state.locs) for (const s of Object.values(loc.slots)) if (s.status === OTHER) for (const id of [s.want, s.found]) if (id) concerned.add(id);
+            for (const id of concerned) {
+                if (state.fixed[id]) continue;
+                await hold();
+                const target = t.counted[id] || 0, before = await io.stock(id), diff = target - before;
+                if (diff) {
+                    const why = new Map();
+                    let rest = Math.max(0, -diff);
+                    for (const m of t.missing) if (m.slot.want === id && rest > 0) { why.set(m.slot.why, (why.get(m.slot.why) || 0) + 1); rest--; }
+                    if (rest) why.set(REASONS[0][0], (why.get(REASONS[0][0]) || 0) + rest);
+                    const made = await io.move(id, Math.max(0, diff), [...why]);
+                    if (await io.stock(id) !== target) {
+                        for (const order of made) await order.delete();
+                        throw new Error("PLOC n'a pas donné le stock attendu pour « " + label(id) + " ». Ses mouvements ont été annulés, vérifie ce vin");
+                    }
+                }
+                state.fixed[id] = 1;
+                await saveMeta();
+            }
+            state.done = true;
+            await saveMeta();
+            notice("PLOC est à jour : " + plural(cells, "emplacement corrigé", "emplacements corrigés") + ", " + plural(minus + plus, "bouteille ajustée", "bouteilles ajustées") + " en stock.");
+        } catch (e) {
+            notice("Correction arrêtée. " + e.message + ". Ce qui a déjà été corrigé reste enregistré, et une sauvegarde de ta cave a été faite avant.");
+        } finally {
+            if (!demo && sdk.ploud?.unlock) await sdk.ploud.unlock().catch(() => {});
+        }
+        render();
+    }
+
+    async function end() {
+        if (!await ask("Effacer cet inventaire ? Les corrections déjà faites dans PLOC restent.", "Effacer")) return;
+        await writes;
+        for (const loc of state.locs) await store.remove("loc." + loc.id);
+        await store.remove("session");
+        state = null; notice("");
+        $("paneCheck").hidden = false; $("paneGaps").hidden = true;
+        $("tabCheck").setAttribute("aria-pressed", "true"); $("tabGaps").setAttribute("aria-pressed", "false");
+        await loadCellar();
+        render();
+    }
+
+    // ---- Demo data, outside PLOC ------------------------------------------------------------------------------------
+
+    const DEMO = (() => {
+        const list = [["a", "Domaine des Cigales", 2019, "Rouge, Bandol"], ["b", "Château Fictif", 2015, "Rouge, Pauillac"], ["c", "Clos du Mistral", 2021, "Blanc, Cassis"],
+            ["d", "Mas Imaginaire", 2020, "Rouge, Les Baux-de-Provence"], ["e", "Champagne Exemple", null, "Blanc, Champagne"], ["f", "Cuvée Inventée", 2022, "Rosé, Côtes de Provence"]];
+        const rack = (id, name, rows) => ({ id, name, rows: rows.length, columns: rows[0].length, gridDirection: 1,
+            rackItems: rows.flatMap((line, row) => [...line].map((w, column) => ({ row, column, wine: w === "." ? null : { id: w } }))) });
+        const all = [rack("r1", "Casier du haut", ["aaabb.", "ccd..."]), rack("r2", "Casier du bas", ["ddd.", "e..."])];
+        const stock = { e: 2, f: 0 };
+        for (const r of all) for (const i of r.rackItems) if (i.wine && i.wine.id !== "e") stock[i.wine.id] = (stock[i.wine.id] || 0) + 1;
+        return { racks: all, wines: list.map(([id, name, vintage, info]) => ({ id, name, vintage, info, bottles: stock[id] })) };
+    })();
+
+    // ---- Start ----------------------------------------------------------------------------------------------------
+
+    $("go").addEventListener("click", () => run(async () => {
+        await loadCellar();
+        newSession();
+        if (demo) notice("");
+        goTo(0);
+        render();
+        for (const loc of state.locs) await saveLoc(loc);
+        await saveMeta();
+    }));
+    $("tabCheck").addEventListener("click", () => tab(false));
+    $("tabGaps").addEventListener("click", () => tab(true));
+    $("csv").addEventListener("click", () => run(exportCsv));
+    $("apply").addEventListener("click", () => run(apply));
+    $("end").addEventListener("click", () => run(end));
+
+    async function init() {
+        await loadCellar();                                 // first read alone: PLOC asks for the permission once
+        await restore();
+        if (demo) notice("Démo avec une cave fictive. Ouvre cette page depuis PLOC pour contrôler la tienne.");
+        if (state) { const i = state.locs.findIndex(l => Object.values(l.slots).some(s => s.status === TODO)); goTo(Math.max(0, i)); }
+        render();
+    }
+    init().catch(error => {
+        if (error.code === "PERMISSION_DENIED") return sdk.ui.closeWindow();
+        $("summary").textContent = "Une erreur est survenue : " + error.message;
+    });
+})();
+</script>
+</body>
+</html>
