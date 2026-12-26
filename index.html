@@ -7,82 +7,116 @@
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.6.0">
+<meta name="ploc:version" content="0.8.0">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
 <style>
-    :root { color-scheme: light dark; --bg: #f5f0eb; --card: #fff; --text: #2c2c2c; --muted: #6b6462; --accent: #7b2d42; --on: #fff; --line: #e6dfd9; --ok: #2f6b45; --bad: #a83a1c; }
-    @media (prefers-color-scheme: dark) {
-        :root { --bg: #1c1a1b; --card: #2a2627; --text: #f1ecea; --muted: #b0a7a4; --accent: #e08a9f; --on: #1c1a1b; --line: #403a3b; --ok: #83c99b; --bad: #f09a7d; }
-    }
+    /* Les couleurs de PLOC : bleu de la goutte, blanc, encre bleue. Les vins restent en teintes douces, comme dans ses casiers. */
+    :root { color-scheme: light dark; --bg: #eef6fa; --card: #fff; --field: #e8f2f7; --text: #112e3d; --muted: #4f6b7a; --accent: #0a6688; --main: #5bc6ea; --on: #0b2a38; --line: #d7e6ee; --ok: #1c6b4f; --warn: #8a5200; --bad: #b03a2e; --wine: #5bc6ea; --onWine: #0b2a38; --serif: ui-serif, "New York", Georgia, serif; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0f1f29; --card: #18303d; --field: #23404f; --text: #ecf6fa; --muted: #a5bfcc; --accent: #7dd3f0; --main: #5bc6ea; --on: #0b2a38; --line: #2c4a5a; --ok: #8fd6b4; --warn: #f0bd74; --bad: #ff9f8f; --wine: #2f8fb3; --onWine: #fff; } }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); line-height: 1.4; }
-    h1 { color: var(--accent); margin: 0 0 4px; font-size: 1.4rem; }
-    h2 { font-size: 1.05rem; margin: 20px 0 8px; }
+    html { background: var(--bg); }
+    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+    h1 { margin: 0; font-size: 1.75rem; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+    h2 { font-size: 1.2rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; margin: 28px 0 10px; }
     p { margin: 0 0 12px; }
-    .muted { color: var(--muted); font-size: .9rem; }
-    .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
-    button { font: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; background: var(--card); color: var(--text); cursor: pointer; }
-    button.main { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
-    button:disabled { opacity: .5; }
-    button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .muted { color: var(--muted); font-size: .92rem; }
+    .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 10px; }
+
+    .hero { position: relative; height: 124px; margin: 0 -16px 14px; overflow: hidden; background: var(--card); touch-action: pan-y; }
+    .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .hero .layer { position: absolute; inset: 0; padding: 20px 16px 14px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+    .hero .layer p { margin: 0; font-size: .95rem; }
+    .hero .over { color: var(--onWine); clip-path: inset(100% 0 0 0); }
+
+    button, input, select { font: inherit; min-height: 44px; border: 0; border-radius: 12px; padding: 8px 12px; background: var(--field); color: var(--text); }
+    input, select { width: 100%; }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    button { cursor: pointer; font-weight: 500; transition: transform .12s, background-color .2s, color .2s; }
+    button:active { transform: scale(.97); }
+    button.main { background: var(--main); color: var(--on); font-weight: 700; }
+    button:disabled { opacity: .45; }
+    button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 600; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .thumb { flex: none; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; border-radius: 14px; background: var(--field); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb svg { height: 88%; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+    .hero { height: 92px; }
+    .hero .layer { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; }
+    .hero h1 { font-variant-numeric: tabular-nums; }
+    .hero .layer p { text-align: right; line-height: 1.3; max-width: 17ch; }
+    .hero.counting h1 { font-size: 2.9rem; letter-spacing: -.045em; white-space: nowrap; }
     .row > button { flex: 1 1 auto; }
-    .tabs button[aria-pressed="true"], .locs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-    .tabs { margin: 12px 0; }
-    .locs { margin: 0 -16px 12px; padding: 4px 16px; flex-wrap: nowrap; overflow-x: auto; }
-    .locs > button { flex: none; font-size: .9rem; }
+    .tabs { background: var(--card); padding: 4px; border-radius: 16px; margin: 0 0 10px; flex-wrap: nowrap; gap: 4px; }
+    .tabs button { flex: 1 1 0; background: transparent; }
+    .tabs button[aria-pressed="true"] { background: var(--main); }
+    .locs { margin: 0 -16px 8px; padding: 3px 16px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .locs::-webkit-scrollbar { display: none; }
+    .locs > button { flex: none; font-size: .92rem; border-radius: 22px; background: var(--card); }
+    .locs button[aria-pressed="true"] { background: var(--main); }
     ul { list-style: none; margin: 0; padding: 0; }
-    li { padding: 12px 0; border-bottom: 1px solid var(--line); }
-    li:last-child { border-bottom: 0; }
-    .name { font-weight: 600; overflow-wrap: anywhere; }
-    .place { color: var(--muted); font-size: .9rem; margin-bottom: 4px; }
-    .bottle { font-size: 1.25rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-    .ask { min-height: 6.6rem; padding-bottom: 12px; }
-    .answer button { min-height: 56px; font-size: 1.1rem; flex: 1 1 0; }
-    .picks button { width: 100%; text-align: left; }
-    .picks li { padding: 4px 0; border: 0; }
-    .picks button { display: flex; gap: 12px; align-items: center; padding: 8px; }
-    .picks small { display: block; color: var(--muted); line-height: 1.35; }
-    .picks .txt { min-width: 0; overflow-wrap: anywhere; }
-    .thumb { flex: none; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: 52px; height: 68px; border-radius: 6px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
-    .thumb img { width: 100%; height: 100%; object-fit: contain; }
-    .thumb svg { height: 80%; max-height: 220px; }
-    .thumb.big { width: 100%; height: min(46vh, 340px); margin: 12px 0; border-radius: 8px; }
-    .head { display: flex; gap: 12px; align-items: center; }
+    li { padding: 11px 0; border-bottom: 1px solid var(--line); }
+    li:first-child { padding-top: 0; }
+    li:last-child { border-bottom: 0; padding-bottom: 0; }
+    .name { font-family: var(--serif); font-size: 1.08rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; margin-bottom: 2px; }
+    .place { color: var(--accent); font-size: .95rem; font-weight: 600; margin-bottom: 8px; }
+    .bottle { font-size: 1.25rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+    .head { display: flex; gap: 14px; align-items: center; }
     .head > div { min-width: 0; }
+    .head .bottle { font-family: var(--serif); font-weight: 600; font-size: 1.4rem; margin-bottom: 4px; }
+    .ask { min-height: 8.6rem; padding-bottom: 14px; }
+    .answer button { min-height: 60px; font-size: 1.2rem; font-weight: 700; flex: 1 1 0; border-radius: 30px; }
+    .picks li { padding: 3px 0; border: 0; }
+    .picks button { width: 100%; text-align: left; display: flex; gap: 12px; align-items: center; padding: 8px; }
+    .picks .txt { min-width: 0; overflow-wrap: anywhere; font-family: var(--serif); font-size: 1.05rem; font-weight: 600; line-height: 1.2; }
+    .picks small { display: block; color: var(--muted); font: 400 .88rem/1.35 -apple-system, system-ui, Arial, sans-serif; margin-top: 2px; }
+    .thumb { width: 48px; height: 64px; border-radius: 10px; }
+    .picks .thumb { background: var(--card); }
+    .head .thumb { width: 72px; height: 100px; border-radius: 14px; }
+    .thumb.big { width: 100%; height: min(38vh, 300px); margin: 12px 0; border-radius: 16px; }
+    .thumb.big img { object-fit: contain; }
     button.thumb { padding: 0; min-height: 0; }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 12px 0; font-size: .95rem; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 14px 0 0; font-size: .95rem; }
     dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+
+    /* Le casier, comme dans PLOC : teintes pâles à contrôler, pleines une fois conformes. */
     .grid { display: grid; gap: 5px; justify-content: center; }
-    .cell { min-height: 0; padding: 0; aspect-ratio: 1; width: 100%; border-radius: 50%; border: 2px solid var(--muted); font-size: .85rem; font-weight: 700; line-height: 1; display: grid; place-items: center; background: var(--card); }
-    .axis { font-size: .8rem; font-weight: 600; color: var(--muted); display: grid; place-items: center; }
-    .cell i { width: 58%; height: 58%; border-radius: 50%; opacity: .75; }
-    .cell.empty { border: 1px dashed var(--muted); }
-    .cell.ok { border-color: var(--ok); color: var(--ok); }
-    .cell.bad { background: var(--bad); border-color: var(--bad); color: var(--card); }
-    .cell.now { outline: 3px solid var(--accent); outline-offset: 1px; }
-    .legend { margin: 12px 0 0; }
+    .cell { position: relative; min-height: 0; padding: 0; aspect-ratio: 1; width: 100%; border-radius: 50%; font-size: .85rem; font-weight: 800; line-height: 1; display: grid; place-items: center; background: var(--card); color: var(--text); }
+    .cell i { position: absolute; inset: 0; border-radius: 50%; background: var(--robe, var(--muted)); opacity: .3; }
+    .cell.empty { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+    .cell.ok { background: var(--robe, var(--ok)); color: var(--robeText, #fff); }
+    .cell.empty.ok { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
+    .cell.bad, .cell.empty.bad { background: var(--card); color: var(--bad); box-shadow: inset 0 0 0 3px var(--bad); }
+    .cell.now { outline: 3px solid var(--main); outline-offset: 2px; }
+    @media (prefers-color-scheme: dark) { .cell.ok:not(.empty) { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); } .cell i { opacity: .6; } }
+    .axis { font-size: .85rem; font-weight: 600; color: var(--accent); display: grid; place-items: center; }
+    .legend { margin: 12px 0 0; font-size: .85rem; line-height: 1.4; }
     .steps li { padding: 8px 0; }
-    .steps .good::before { content: "✓ "; color: var(--ok); font-weight: 700; }
-    .steps .wrong::before { content: "✗ "; color: var(--bad); font-weight: 700; }
-    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
-    .kpis b { display: block; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
-    .kpis span { font-size: .8rem; color: var(--muted); }
-    select, input[type="search"] { font: inherit; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+    .steps .good::before { content: "✓ "; color: var(--ok); font-weight: 800; }
+    .steps .wrong::before { content: "✗ "; color: var(--bad); font-weight: 800; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); padding: 14px 6px; }
+    .kpis > div { text-align: center; } .kpis > div + div { border-left: 1px solid var(--line); }
+    .kpis b { display: block; font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .kpis span { font-size: .82rem; color: var(--muted); }
     select { margin-top: 8px; }
-    label { display: block; margin: 16px 0 6px; }
-    .banner { border: 1px solid var(--accent); border-radius: 8px; padding: 10px 12px; font-size: .9rem; margin: 12px 0; }
-    dialog { border: 0; border-radius: 12px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); }
-    dialog::backdrop { background: rgba(0, 0, 0, .5); }
+    label { display: block; margin: 14px 0 6px; font-weight: 600; }
+    .banner { background: var(--card); box-shadow: inset 0 0 0 2px var(--main); border-radius: 14px; padding: 12px 14px; font-size: .95rem; margin: 0 0 10px; }
+    #go { min-height: 54px; border-radius: 27px; font-size: 1.1rem; }
+    dialog { border: 0; border-radius: 22px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); }
+    dialog::backdrop { background: rgba(11, 42, 56, .55); }
     dialog p { white-space: pre-line; }
 </style>
 </head>
 <body>
-    <h1>Inventaire de cave</h1>
-    <p class="muted" id="summary">Chargement…</p>
+    <header class="hero" id="hero">
+        <div class="layer"><h1 id="title">Inventaire de cave</h1><p id="summary">Chargement…</p></div>
+        <div class="layer over" id="over" aria-hidden="true"><h1 role="presentation" id="titleOver">Inventaire de cave</h1><p id="summaryOver"></p></div>
+    </header>
     <p class="banner" id="notice" role="status" hidden></p>
 
     <section id="report" class="card" aria-live="polite" hidden><h2 style="margin-top:0">Test de correction</h2><ul class="steps" id="steps"></ul></section>
@@ -104,7 +138,7 @@
             <div class="card" id="question" aria-live="polite"></div>
             <div class="card" id="plan">
                 <div class="grid" id="grid"></div>
-                <p class="muted legend">✓ conforme, ! écart, ? bouteille à identifier, pointillés : prévu vide. Touche une case pour y aller ou corriger ta réponse.</p>
+                <p class="muted legend">Couleur pâle : à contrôler. Pleine : conforme. ! écart, ? à identifier, cercle vide : prévu vide. Touche une case pour y aller ou corriger ta réponse.</p>
                 <div class="row" style="margin-top:12px"><button type="button" id="openRack">Comparer avec le casier dans PLOC</button></div>
             </div>
         </div>
@@ -214,6 +248,79 @@
         } finally { busy = false; }
     }
 
+    // ---- Le vin : une surface de ressorts, qui réagit au doigt puis se calme. À l'arrêt, rien ne tourne. ----
+
+    const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /** box : l'élément rempli ; over : le texte blanc, visible seulement sous la surface. */
+    function pour(box, over, color, level) {
+        const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d"), N = 40, y = new Float32Array(N + 1), v = new Float32Array(N + 1);
+        canvas.setAttribute("aria-hidden", "true");
+        box.prepend(canvas);
+        let w = 0, h = 0, now = level, goal = level, speed = .06, running = false;
+        const size = () => { const ratio = Math.min(2, devicePixelRatio || 1); w = box.clientWidth; h = box.clientHeight; canvas.width = w * ratio; canvas.height = h * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0); draw(); };
+        const trace = (shift, scale) => {
+            const top = h * (1 - now), at = i => top + shift + y[i] * scale;
+            let d = "M0 " + at(0).toFixed(1);
+            for (let i = 1; i <= N; i++) { const x0 = (i - 1) * w / N, x1 = i * w / N; d += "Q" + x0.toFixed(1) + " " + at(i - 1).toFixed(1) + " " + ((x0 + x1) / 2).toFixed(1) + " " + ((at(i - 1) + at(i)) / 2).toFixed(1); }
+            return d + "L" + w + " " + at(N).toFixed(1) + "L" + w + " " + (h + 2) + "L0 " + (h + 2) + "Z";
+        };
+        function draw() {
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = color;
+            if (now > 0 && now < 1) { ctx.globalAlpha = .35; ctx.fill(new Path2D(trace(-7, -.7))); ctx.globalAlpha = 1; }
+            const front = trace(0, 1);
+            if (now > 0) ctx.fill(new Path2D(front));
+            if (over) over.style.clipPath = now > 0 ? "path('" + front + "')" : "inset(100% 0 0 0)";
+        }
+        function frame() {
+            let energy = 0;
+            for (let pass = 0; pass < 2; pass++) {
+                for (let i = 0; i <= N; i++) v[i] = (v[i] - .012 * y[i] + .22 * ((y[Math.max(0, i - 1)] + y[Math.min(N, i + 1)]) / 2 - y[i])) * .985;
+                for (let i = 0; i <= N; i++) { y[i] = Math.max(-26, Math.min(26, y[i] + v[i])); energy += Math.abs(v[i]) + Math.abs(y[i]) * .05; }
+            }
+            now += (goal - now) * speed;
+            if (Math.abs(goal - now) < .002) now = goal;
+            draw();
+            if (energy > .6 || now !== goal) requestAnimationFrame(frame); else { y.fill(0); v.fill(0); draw(); running = false; }
+        }
+        const wake = () => { if (CALM) { now = goal; draw(); } else if (!running) { running = true; requestAnimationFrame(frame); } };
+        const api = {
+            level(value, pace = .06) { goal = value; speed = pace; wake(); },
+            splash(x = .5, force = 9) { const c = Math.round(x * N); for (let i = -3; i <= 3; i++) if (y[c + i] !== undefined) v[c + i] += force * (1 - Math.abs(i) / 4); wake(); },
+            color(value) { color = value; draw(); }
+        };
+        box.addEventListener("pointerdown", e => { const r = box.getBoundingClientRect(); api.splash((e.clientX - r.left) / r.width, 10); });
+        size();
+        new ResizeObserver(size).observe(box);
+        return api;
+    }
+    /** Bouteille dessinée, quand il n'y a pas de photo : verre, étiquette, et la robe du vin sur l'étiquette. */
+    function bottleArt(robe, red) {
+        const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+        const add = (tag, set) => { const n = document.createElementNS(ns, tag); for (const k in set) n.setAttribute(k, set[k]); svg.append(n); };
+        svg.setAttribute("viewBox", "0 0 40 120"); svg.setAttribute("aria-hidden", "true");
+        add("path", { d: "M15 4h10v32c0 9 10 11 10 26v50a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6V62c0-15 10-17 10-26z", fill: red ? "#26392f" : "#7f9270" });
+        add("path", { d: "M14.5 4h11v24h-11z", fill: "#241a2b" });
+        add("path", { d: "M5 68h30v32H5z", fill: "#fbfaf6" });
+        add("circle", { cx: 20, cy: 81, r: 6, fill: robe });
+        add("path", { d: "M12 93h16", stroke: "#241a2b", "stroke-width": 1.6 });
+        add("path", { d: "M9 63c0-9 6-13 8-19", stroke: "#fff", "stroke-opacity": .45, "stroke-width": 2, "stroke-linecap": "round", fill: "none" });
+        return svg;
+    }
+
+    let wine = null;
+    const say = text => { $("summary").textContent = $("summaryOver").textContent = text; };
+    /** The wine rises with the share of slots already checked. */
+    function progress(done, total) {
+        const counting = total > 0, text = counting ? Math.floor(100 * done / total) + " %" : "Inventaire de cave";
+        $("title").textContent = $("titleOver").textContent = text;
+        $("hero").classList.toggle("counting", counting);
+        wine.level(counting ? .05 + .95 * done / total : .4, .08);
+    }
+    const isHex = hex => /^#[0-9a-f]{6}$/i.test(hex || "");
+    /** Light or dark text on the color of a wine. */
+    const darkRobe = hex => { const [red, green, blue] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return red * .299 + green * .587 + blue * .114 < 140; };
+
     // ---- Storage: one key per rack ---------------------------------------------------------------------------------
 
     const store = {
@@ -284,14 +391,7 @@
         }
         return null;
     }
-    function bottleIcon(hex) {
-        const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
-        svg.setAttribute("viewBox", "0 0 24 64"); svg.setAttribute("aria-hidden", "true");
-        path.setAttribute("d", "M9 2h6v16c0 5 6 6 6 13v27a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V31c0-7 6-8 6-13z");
-        path.setAttribute("fill", /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#8a7f7b"); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.5");
-        svg.append(path);
-        return svg;
-    }
+    const bottleIcon = hex => isHex(hex) ? bottleArt(hex, darkRobe(hex)) : bottleArt("#8a7f7b", true);
     /** The photo of a wine, or a bottle in its color while it loads and when there is none. */
     function thumb(id, tag = "span", cls = "") {
         const node = el(tag, "thumb " + cls);
@@ -391,7 +491,8 @@
         if (state) { renderCheck(); renderGaps(); return; }
         let n = 0;
         for (const w of wines.values()) n += w.bottles;
-        $("summary").textContent = plural(n, "bouteille", "bouteilles") + " dans PLOC, " + plural(racks.length, "casier", "casiers");
+        progress(0, 0);
+        say(plural(n, "bouteille", "bouteilles") + " dans PLOC, " + plural(racks.length, "casier", "casiers"));
     }
 
     function next() {
@@ -405,23 +506,25 @@
         const s = loc.slots[key];
         s.status = status; s.found = found;
         saveLoc(loc);
+        wine.splash(.2 + Math.random() * .6, status === OK ? 8 : 4);
         if (trail[trail.length - 1] !== key) trail.push(key);
     }
 
     function renderCheck() {
         const loc = state.locs[current];
         if (!now || !loc.slots[now]) { now = null; next(); }
-        let left = 0;
+        let left = 0, total = 0;
         $("locs").replaceChildren(...state.locs.map((l, i) => {
             const all = Object.values(l.slots), n = all.filter(s => s.status !== TODO).length;
-            left += all.length - n;
+            left += all.length - n; total += all.length;
             const b = button(l.name + " " + n + "/" + all.length, () => goTo(i));
             b.setAttribute("aria-pressed", String(i === current));
             return b;
         }));
         const chip = $("locs").children[current];           // keeps the current rack visible in the strip
         $("locs").scrollLeft = chip.offsetLeft - ($("locs").clientWidth - chip.offsetWidth) / 2;
-        $("summary").textContent = "Commencé le " + new Date(state.startedAt).toLocaleDateString("fr-FR") + ". " + (left ? plural(left, "emplacement à contrôler", "emplacements à contrôler") : "Tout est contrôlé");
+        progress(total - left, total);
+        say((left ? plural(left, "emplacement à contrôler", "emplacements à contrôler") : "Tout est contrôlé"));
         renderQuestion(loc);
         renderPlan(loc);
     }
@@ -450,7 +553,8 @@
                 b.style.gridColumn = String(shift + column);
             }
             const hex = wines.get(s.want)?.hex;
-            if (s.status === TODO && /^#[0-9a-f]{6}$/i.test(hex || "")) { const dot = el("i"); dot.style.background = hex; b.append(dot); }
+            if (isHex(hex)) { b.style.setProperty("--robe", hex); b.style.setProperty("--robeText", darkRobe(hex) ? "#fff" : "#241a2b"); }
+            if (s.status === TODO && s.want) b.append(el("i"));
             return b;
         }));
     }
@@ -484,7 +588,7 @@
         box.replaceChildren();
         const advance = () => { next(); renderCheck(); };
         const back = () => { now = trail.pop(); renderCheck(); };
-        const footer = () => { if (trail.length && !state.done) { const r = rowOf(button("Revenir à la réponse précédente", back)); r.style.marginTop = "12px"; box.append(r); } };
+        const footer = () => { if (trail.length && !state.done) { const r = rowOf(button("Réponse précédente", back)); r.style.marginTop = "12px"; box.append(r); } };
 
         if (state.done) return box.append(el("p", "", "PLOC est à jour. Tu peux exporter le résultat ou terminer dans l'onglet Écarts."));
 
@@ -493,7 +597,7 @@
             if (empties.length) {
                 const q = el("div", "ask");
                 q.append(el("div", "place", loc.name), el("div", "bottle", empties.length > 1 ? "Ces " + empties.length + " emplacements sont prévus vides. C'est bien le cas ?" : "Cet emplacement est prévu vide. C'est bien le cas ?"));
-                box.append(q, el("p", "muted", "S'il y a une bouteille dans l'un d'eux, touche d'abord sa case en pointillés sur le plan."),
+                box.append(q, el("p", "muted", "S'il y a une bouteille dans l'un d'eux, touche d'abord son cercle vide sur le plan."),
                     rowOf(button("Oui, vides", () => { for (const e of empties) e.status = OK; saveLoc(loc); advance(); }, "main")));
             } else {
                 const i = state.locs.findIndex(l => Object.values(l.slots).some(e => e.status === TODO));
@@ -1079,6 +1183,8 @@
     async function start() {
         const version = document.querySelector('meta[name="ploc:version"]').content;
         $("version").textContent = "Version " + version;
+        wine = pour($("hero"), $("over"), getComputedStyle(document.documentElement).getPropertyValue("--wine").trim(), CALM ? .4 : 0);
+        wine.level(.4, .045); wine.splash(.25, 9);
         const page = await newerPage(version.split(".").map(Number));
         if (!page) return init();
         window.inventaireUpdated = true;                    // once per opening
@@ -1139,7 +1245,7 @@
     }
     start().catch(error => {
         if (error.code === "PERMISSION_DENIED") return sdk.ui.closeWindow();
-        $("summary").textContent = "Une erreur est survenue : " + error.message;
+        say("Une erreur est survenue : " + error.message);
     });
 })();
 </script>
