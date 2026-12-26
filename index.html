@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.3.0">
+<meta name="ploc:version" content="0.5.0">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
@@ -40,13 +40,26 @@
     .name { font-weight: 600; overflow-wrap: anywhere; }
     .place { color: var(--muted); font-size: .9rem; margin-bottom: 4px; }
     .bottle { font-size: 1.25rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-    .ask { min-height: 5.6rem; }
+    .ask { min-height: 6.6rem; padding-bottom: 12px; }
     .answer button { min-height: 56px; font-size: 1.1rem; flex: 1 1 0; }
     .picks button { width: 100%; text-align: left; }
     .picks li { padding: 4px 0; border: 0; }
-    .picks small { display: block; color: var(--muted); }
+    .picks button { display: flex; gap: 12px; align-items: center; padding: 8px; }
+    .picks small { display: block; color: var(--muted); line-height: 1.35; }
+    .picks .txt { min-width: 0; overflow-wrap: anywhere; }
+    .thumb { flex: none; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: 52px; height: 68px; border-radius: 6px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+    .thumb img { width: 100%; height: 100%; object-fit: contain; }
+    .thumb svg { height: 80%; max-height: 220px; }
+    .thumb.big { width: 100%; height: min(46vh, 340px); margin: 12px 0; border-radius: 8px; }
+    .head { display: flex; gap: 12px; align-items: center; }
+    .head > div { min-width: 0; }
+    button.thumb { padding: 0; min-height: 0; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 12px 0; font-size: .95rem; }
+    dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
     .grid { display: grid; gap: 5px; justify-content: center; }
     .cell { min-height: 0; padding: 0; aspect-ratio: 1; width: 100%; border-radius: 50%; border: 2px solid var(--muted); font-size: .85rem; font-weight: 700; line-height: 1; display: grid; place-items: center; background: var(--card); }
+    .axis { font-size: .8rem; font-weight: 600; color: var(--muted); display: grid; place-items: center; }
+    .cell i { width: 58%; height: 58%; border-radius: 50%; opacity: .75; }
     .cell.empty { border: 1px dashed var(--muted); }
     .cell.ok { border-color: var(--ok); color: var(--ok); }
     .cell.bad { background: var(--bad); border-color: var(--bad); color: var(--card); }
@@ -92,6 +105,7 @@
             <div class="card" id="plan">
                 <div class="grid" id="grid"></div>
                 <p class="muted legend">✓ conforme, ! écart, ? bouteille à identifier, pointillés : prévu vide. Touche une case pour y aller ou corriger ta réponse.</p>
+                <div class="row" style="margin-top:12px"><button type="button" id="openRack">Comparer avec le casier dans PLOC</button></div>
             </div>
         </div>
         <div id="paneGaps" hidden>
@@ -106,6 +120,9 @@
             <div class="row" style="margin-top:8px"><button type="button" id="end">Terminer et effacer cet inventaire</button></div>
         </div>
     </section>
+
+    <p class="muted" id="version" style="margin-top:24px"></p>
+    <div class="row"><button type="button" id="update" hidden>Installer la nouvelle version</button></div>
 
     <dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
 
@@ -146,15 +163,34 @@
     function notice(text) { $("notice").textContent = text || ""; $("notice").hidden = !text; }
     function label(id) {
         const w = wines.get(id);
-        return w ? w.name + (w.vintage ? " " + w.vintage : "") : "Vin supprimé de PLOC";
+        if (!w) return "Vin supprimé de PLOC";
+        return w.name + (w.vintage && !w.name.endsWith(String(w.vintage)) ? " " + w.vintage : "");
     }
     const plural = (n, one, many) => n + " " + (n > 1 ? many : one);
-    const fold = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    /** For searching: no accents, no case, and apostrophes, dashes, ligatures written one way ("Côte-Rôtie", "L’Ermite", "Cœur"). */
+    const fold = s => String(s).toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/ß/g, "ss")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const shortSaint = s => s.replace(/\bsaint(e?)\b/g, "st$1");
     const isLoose = loc => loc.id === LOOSE;
+    /**
+     * Names of the rows and columns, as PLOC writes them. In the data, row 0 is always the top one and column 0 the left one:
+     * gridDirection only changes the side the names start from (3, 4: rows named from the bottom; 2, 4: columns from the right).
+     */
+    function axes(rackId) {
+        const rack = racks.find(k => k.id === rackId);
+        if (!rack || !rack.legend || rack.custom) return null;      // no names, or names chosen by the user
+        const letters = n => (n > 25 ? letters(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + n % 26);
+        const name = (n, count, fromEnd, letter) => { const i = fromEnd ? count - 1 - n : n; return letter ? letters(i) : String(i + 1); };
+        return {
+            column: n => name(n, rack.columns, rack.direction === 2 || rack.direction === 4, rack.legend === 2 || rack.legend === 8),
+            row: n => name(n, rack.rows, rack.direction === 3 || rack.direction === 4, rack.legend === 2 || rack.legend === 16)
+        };
+    }
     function spot(loc, key) {
         if (isLoose(loc)) return "Hors casier";
-        const [row, column] = key.split("|").map(Number);
-        return loc.name + ", ligne " + (row + 1) + ", colonne " + (column + 1);
+        const [row, column] = key.split("|").map(Number), axis = axes(loc.id);
+        return loc.name + (axis ? ", colonne " + axis.column(column) + ", ligne " + axis.row(row)
+            : ", colonne " + (column + 1) + " depuis la gauche, ligne " + (row + 1) + " depuis le haut");
     }
 
     function ask(message, okLabel) {
@@ -211,19 +247,80 @@
 
     async function loadCellar() {
         const list = demo ? DEMO.wines : (await sdk.cellar.wine.getAll()).toArray();
-        const names = new Map();                            // appellations and colors: only to tell two bottles apart
-        if (!demo) for (const kind of ["appellation", "color"]) {
-            try { for (const m of (await sdk.cellar[kind].getAll()).toArray()) names.set(kind + m.id, m.name); } catch (e) { /* optional */ }
-        }
-        wines = new Map(list.map(w => [w.id, {
-            id: w.id, name: [w.name || "Sans nom", w.cuvee].filter(Boolean).join(" · "), vintage: w.vintage || null, bottles: w.bottles || 0,
-            info: demo ? w.info : [names.get("appellation" + w.appellationId), names.get("color" + w.colorId)].filter(Boolean).join(", ")
-        }]));
+        const names = new Map();                            // to tell two bottles apart; each list is optional
+        if (!demo) await Promise.all(["owner", "appellation", "region", "country", "classification", "color", "bottleFormat"].map(async kind => {
+            try { for (const m of (await sdk.cellar[kind].getAll()).toArray()) names.set(kind + m.id, m); } catch (e) { /* optional */ }
+        }));
+        wines = new Map(list.map(w => {
+            const about = kind => demo ? w[kind] || "" : names.get(kind + w[kind + "Id"])?.name || "";
+            const wine = {
+                id: w.id, name: [w.name || "Sans nom", w.cuvee].filter(Boolean).join(" · "), vintage: w.vintage || null, bottles: w.bottles || 0,
+                owner: about("owner"), appellation: about("appellation"), region: about("region"), country: about("country"), classification: about("classification"),
+                color: about("color"), format: about("bottleFormat"), hex: demo ? w.hex : names.get("color" + w.colorId)?.hex || "",
+                degree: w.degree || 0, reference: w.reference || "", comments: w.comments || ""
+            };
+            const unique = list => [...new Set(list.filter(Boolean))].filter(v => fold(v) !== fold(wine.name)).join(", ");
+            wine.info = unique([wine.owner, wine.appellation || wine.region, wine.classification, wine.color, wine.format]);
+            const text = fold([wine.name, wine.vintage, wine.owner, wine.appellation, wine.region, wine.country, wine.classification, wine.color, wine.format, wine.reference, w.tags].filter(Boolean).join(" "));
+            wine.text = " " + text + " " + shortSaint(text);
+            return [w.id, wine];
+        }));
         const all = demo ? DEMO.racks : (await sdk.cellar.rack.getAll()).toArray();
-        racks = all.map(r => ({ id: r.id, name: r.name || "Casier", rows: r.rows || 0, columns: r.columns || 0, direction: r.gridDirection || 1, slots: slotsOf(r) }));
+        racks = all.map(r => ({ id: r.id, name: r.name || "Casier", rows: r.rows || 0, columns: r.columns || 0, direction: r.gridDirection || 1, legend: r.gridLabel || 0,
+            custom: r.gridCustomNaming?.x != null || r.gridCustomNaming?.y != null, slots: slotsOf(r) }));
     }
 
     const keyOf = slot => slot.row + "|" + slot.column;
+    // Photos: read one by one, only for the bottles on screen. The last ones are kept.
+    const photos = new Map();                               // wine id -> data URL, or null when there is none
+    let photoQueue = Promise.resolve();
+    async function readPhoto(id) {
+        if (demo) return DEMO.photo(id);
+        const wine = await sdk.cellar.wine.get(id);
+        for (const doc of [await wine?.getImage(), await wine?.getCoverImage()]) {
+            const data = doc && await doc.getBase64();
+            if (!data) continue;
+            if (data.startsWith("data:")) return data;
+            return "data:image/" + (data.startsWith("iVBOR") ? "png" : data.startsWith("UklG") ? "webp" : data.startsWith("R0lG") ? "gif" : "jpeg") + ";base64," + data;
+        }
+        return null;
+    }
+    function bottleIcon(hex) {
+        const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+        svg.setAttribute("viewBox", "0 0 24 64"); svg.setAttribute("aria-hidden", "true");
+        path.setAttribute("d", "M9 2h6v16c0 5 6 6 6 13v27a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V31c0-7 6-8 6-13z");
+        path.setAttribute("fill", /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#8a7f7b"); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.5");
+        svg.append(path);
+        return svg;
+    }
+    /** The photo of a wine, or a bottle in its color while it loads and when there is none. */
+    function thumb(id, tag = "span", cls = "") {
+        const node = el(tag, "thumb " + cls);
+        node.append(bottleIcon(wines.get(id)?.hex));
+        const show = url => {
+            if (!url) return;
+            const img = new Image();
+            img.alt = "";
+            img.onload = () => node.replaceChildren(img);   // an unreadable photo keeps the bottle
+            img.src = url;
+        };
+        node.load = () => {
+            if (photos.has(id)) return show(photos.get(id));
+            photoQueue = photoQueue.then(async () => {
+                if (!photos.has(id)) {
+                    if (!node.isConnected) return;          // already off screen
+                    let url = null;
+                    try { url = await readPhoto(id); } catch (e) { return; }
+                    photos.set(id, url);
+                    if (photos.size > 40) photos.delete(photos.keys().next().value);
+                }
+                show(photos.get(id));
+            });
+        };
+        queueMicrotask(node.load);
+        return node;
+    }
+
     const freshSlot = want => ({ want, status: TODO, found: null, why: REASONS[0][0] });
 
     /** The slots to check, as PLOC describes the cellar right now. */
@@ -239,7 +336,7 @@
                 racked[s.wineId] = (racked[s.wineId] || 0) + 1;
                 snap[s.wineId] ??= wines.get(s.wineId)?.bottles || 0;
             }
-            locs.push({ id: r.id, name: r.name, rows: r.rows, columns: r.columns, direction: r.direction, saved: false, slots });
+            locs.push({ id: r.id, name: r.name, rows: r.rows, columns: r.columns, direction: r.direction, upright: true, saved: false, slots });
         }
         const slots = {};
         let n = 0;
@@ -254,12 +351,11 @@
     /** What is really in a slot: a wine id, or null. Only meaningful when it is checked and identified. */
     const actual = s => s.status === OK ? s.want : s.status === OTHER ? s.found : null;
 
-    /** Slot keys in the order of the screen: PLOC can flip the rows (3, 4) or the columns (2, 4) of a rack. */
+    /** Slot keys in the order of the screen: from the top left. */
     function keysOf(loc) {
         if (isLoose(loc)) return Object.keys(loc.slots);
-        const line = (n, flip) => Array.from({ length: n }, (_, i) => flip ? n - 1 - i : i), keys = [];
-        for (const row of line(loc.rows, loc.direction >= 3)) for (const column of line(loc.columns, loc.direction === 2 || loc.direction === 4))
-            if (loc.slots[row + "|" + column]) keys.push(row + "|" + column);
+        const keys = [];
+        for (let row = 0; row < loc.rows; row++) for (let column = 0; column < loc.columns; column++) if (loc.slots[row + "|" + column]) keys.push(row + "|" + column);
         return keys;
     }
 
@@ -333,9 +429,16 @@
 
     function renderPlan(loc) {
         $("plan").hidden = !Object.keys(loc.slots).length;
+        $("openRack").hidden = isLoose(loc);
         const columns = isLoose(loc) ? 7 : loc.columns, keys = keysOf(loc);
-        $("grid").style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 44px))";
-        $("grid").replaceChildren(...keys.map((key, i) => {
+        const axis = isLoose(loc) ? null : axes(loc.id), shift = axis ? 2 : 1, names = [];
+        $("grid").style.gridTemplateColumns = (axis ? "22px " : "") + "repeat(" + columns + ", minmax(0, 44px))";
+        if (axis) {
+            const add = (text, row, column) => { const n = el("span", "axis", text); n.setAttribute("aria-hidden", "true"); n.style.gridRow = String(row); n.style.gridColumn = String(column); names.push(n); };
+            for (let c = 0; c < loc.columns; c++) add(axis.column(c), 1, c + 2);
+            for (let l = 0; l < loc.rows; l++) add(axis.row(l), l + 2, 1);
+        }
+        $("grid").replaceChildren(...names, ...keys.map((key, i) => {
             const s = loc.slots[key];
             const mark = s.status === TODO ? "" : s.status === OK ? "✓" : s.status === UNKNOWN ? "?" : "!";
             const cls = "cell" + (s.want ? "" : " empty") + (s.status === OK ? " ok" : s.status === TODO ? "" : " bad") + (key === now ? " now" : "");
@@ -344,11 +447,37 @@
             b.setAttribute("aria-label", spot(loc, key) + ", prévu " + (s.want ? label(s.want) : "vide") + ", " + said);
             if (!isLoose(loc)) {
                 const [row, column] = key.split("|").map(Number);   // keeps the holes of the rack
-                b.style.gridRow = String(1 + (loc.direction >= 3 ? loc.rows - 1 - row : row));
-                b.style.gridColumn = String(1 + (loc.direction === 2 || loc.direction === 4 ? loc.columns - 1 - column : column));
+                b.style.gridRow = String(shift + row);
+                b.style.gridColumn = String(shift + column);
             }
+            const hex = wines.get(s.want)?.hex;
+            if (s.status === TODO && /^#[0-9a-f]{6}$/i.test(hex || "")) { const dot = el("i"); dot.style.background = hex; b.append(dot); }
             return b;
         }));
+    }
+
+    /** Short sheet of a wine. `choose` is missing when it is only shown. */
+    function renderSheet(box, id, back, choose) {
+        const w = wines.get(id), previous = [...box.childNodes];
+        if (!w) return;
+        const list = el("dl");
+        const add = (name, value) => { if (value) list.append(el("dt", "", name), el("dd", "", value)); };
+        add("Producteur", w.owner); add("Appellation", w.appellation); add("Région", [w.region, w.country].filter(Boolean).join(", ")); add("Classement", w.classification);
+        add("Couleur", w.color); add("Format", w.format); add("Degré", w.degree ? String(w.degree).replace(".", ",") + " %" : ""); add("Référence", w.reference);
+        add("Note", w.comments.length > 160 ? w.comments.slice(0, 160) + "…" : w.comments);
+        add("En stock", String(w.bottles));
+        const places = [];
+        for (const loc of state.locs) for (const key of keysOf(loc)) {
+            const s = loc.slots[key];
+            if (s.want === id) places.push(spot(loc, key) + (s.status === TODO ? "" : s.status === OK ? " (vérifiée)" : " (pas à sa place)"));
+        }
+        add("Prévue", places.slice(0, 4).join(" ; ") + (places.length > 4 ? " ; et " + (places.length - 4) + " autres" : ""));
+        const actions = choose ? rowOf(button("C'est cette bouteille", choose, "main")) : null;
+        const more = rowOf(button("Retour", () => { box.replaceChildren(...previous); for (const n of box.querySelectorAll(".thumb")) n.load?.(); back?.(); }));
+        if (!demo) more.append(button("Ouvrir la fiche PLOC", () => run(() => sdk.ui.openWine({ id }))));
+        more.style.marginTop = "8px";
+        box.replaceChildren(el("div", "bottle", label(id)), thumb(id, "div", "big"), ...(actions ? [actions] : []), more, list);
+        box.scrollIntoView({ block: "start" });
     }
 
     function renderQuestion(loc) {
@@ -388,14 +517,19 @@
         const q = el("div", "ask");
         q.append(el("div", "place", spot(loc, key)));
         if (s.want) {
-            q.append(el("div", "bottle", label(s.want)));
-            const info = wines.get(s.want)?.info;
-            if (info) q.append(el("div", "muted", info));
+            const head = el("div", "head"), text = el("div"), info = wines.get(s.want)?.info, photo = thumb(s.want, "button");
+            photo.type = "button";
+            photo.setAttribute("aria-label", "Voir la fiche de " + label(s.want));
+            photo.addEventListener("click", () => renderSheet(box, s.want));
+            text.append(el("div", "bottle", label(s.want)));
+            if (info) text.append(el("div", "muted", info));
+            head.append(photo, text);
+            q.append(head);
         } else q.append(el("div", "bottle", s.found && isLoose(loc) ? label(s.found) : "Prévu vide"));
         box.append(q);
 
         if (s.status !== TODO && s.want) box.append(el("p", "muted", "Ta réponse : " + (s.status === OK ? "conforme." : s.status === UNKNOWN ? "autre bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "absente.")));
-        if (s.status !== TODO && !s.want && !isLoose(loc)) box.append(el("p", "muted", "Ta réponse : " + (s.found ? "trouvé " + label(s.found) + "." : "vide.")));
+        if (s.status !== TODO && !s.want && !isLoose(loc)) box.append(el("p", "muted", "Ta réponse : " + (s.status === UNKNOWN ? "une bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "vide.")));
 
         const answers = el("div", "row answer");
         if (s.want) {
@@ -441,8 +575,9 @@
         if (slot?.want) { const r = rowOf(button("Rien, c'est vide", () => pick(null))); r.style.marginTop = "12px"; box.append(r); }
 
         const line = (id, note) => {
-            const li = el("li"), b = button(label(id), () => pick(id));
-            if (note) b.append(el("small", "", note));
+            const li = el("li"), b = button("", () => renderSheet(box, id, null, () => pick(id))), text = el("span", "txt", label(id));
+            for (const part of [wines.get(id)?.info, note]) if (part) text.append(el("small", "", part));
+            b.append(thumb(id), text);
             li.append(b);
             return li;
         };
@@ -457,19 +592,26 @@
 
         const input = el("input"), hits = el("ul", "picks"), title = el("label", "", "Chercher dans tes vins PLOC");
         input.type = "search"; input.id = "q"; input.autocomplete = "off"; title.htmlFor = "q";
+        input.setAttribute("autocorrect", "off"); input.setAttribute("autocapitalize", "off"); input.spellcheck = false;
+        input.placeholder = "Nom, millésime, appellation, couleur…";
+        let shown = 8;
         const search = () => {
-            const words = fold(input.value).split(/\s+/).filter(Boolean);
-            const found = input.value.trim().length < 2 ? [] : [...wines.values()]
-                .filter(w => w.id !== slot?.want && words.every(word => fold(label(w.id) + " " + w.info).includes(word)))
+            const query = fold(input.value), words = query.split(" ").filter(Boolean);
+            const found = query.length < 2 ? [] : [...wines.values()]
+                .filter(w => w.id !== slot?.want && words.every(word => w.text.includes(word)))
                 .sort((a, b) => (b.bottles > 0) - (a.bottles > 0) || label(a.id).localeCompare(label(b.id), "fr"));
-            hits.replaceChildren(...found.slice(0, 8).map(w => line(w.id, [w.info, w.bottles + " en stock"].filter(Boolean).join(", "))));
-            if (found.length > 8) hits.append(el("li", "muted", "Précise ta recherche pour voir les " + (found.length - 8) + " autres."));
-            if (input.value.trim().length >= 2 && !found.length) hits.append(el("li", "muted", "Aucun vin trouvé. Crée d'abord sa fiche dans PLOC ou scanne son étiquette, puis actualise."));
+            hits.replaceChildren(...found.slice(0, shown).map(w => line(w.id, w.bottles + " en stock")));
+            if (found.length > shown) {
+                const li = el("li");
+                li.append(button("Voir plus (" + (found.length - shown) + ")", () => { shown += 8; search(); }));
+                hits.append(li);
+            }
+            if (query.length >= 2 && !found.length) hits.append(el("li", "muted", "Aucun vin trouvé. Crée d'abord sa fiche dans PLOC ou scanne son étiquette, puis actualise."));
         };
-        input.addEventListener("input", search);
+        input.addEventListener("input", () => { shown = 8; search(); });
         const tools = rowOf(button("Scanner l'étiquette", () => run(scan)), button("Actualiser les vins", () => run(async () => { await loadCellar(); search(); notice("Liste des vins actualisée."); })));
         tools.style.marginTop = "12px";
-        const later = rowOf(button(slot?.want ? "Identifier plus tard" : "Annuler", () => { if (slot?.want) next(); renderCheck(); }));
+        const later = rowOf(button(slot ? "Identifier plus tard" : "Annuler", () => { if (slot) { answer(loc, key, UNKNOWN); next(); } renderCheck(); }));
         later.style.marginTop = "8px";
         box.append(title, input, hits, tools, later);
     }
@@ -504,7 +646,7 @@
         });
         const nodes = [
             ...block("À identifier", t.unknown.map(u => {
-                const li = item(spot(u.loc, u.key), "Une autre bouteille que " + label(u.slot.want));
+                const li = item(spot(u.loc, u.key), u.slot.want ? "Une autre bouteille que " + label(u.slot.want) : "Une bouteille, alors que l'emplacement est prévu vide");
                 const r = rowOf(button("Identifier", () => open(u))); r.style.marginTop = "8px"; li.append(r);
                 return li;
             })),
@@ -548,7 +690,8 @@
         for (const m of t.moved) { kind.set(m.from.slot, "Déplacée vers " + spot(m.to.loc, m.to.key)); }
         const rows = [["Casier", "Ligne", "Colonne", "Prévu", "Trouvé", "Statut", "Motif"]];
         for (const loc of state.locs) for (const key of keysOf(loc)) {
-            const s = loc.slots[key], [row, column] = isLoose(loc) ? ["", ""] : key.split("|").map(n => Number(n) + 1);
+            const s = loc.slots[key], at = key.split("|").map(Number), axis = isLoose(loc) ? null : axes(loc.id);
+            const [row, column] = isLoose(loc) ? ["", ""] : axis ? [axis.row(at[0]), axis.column(at[1])] : at.map(n => n + 1);
             const lost = t.missing.some(m => m.slot === s);
             const status = s.status === TODO ? "À contrôler" : s.status === OK ? "Conforme" : s.status === UNKNOWN ? "À identifier"
                 : [!s.want ? "" : kind.get(s) || "À retrouver", !s.found ? "" : t.extra.some(x => x.slot === s) ? "Trouvée en trop" : "Trouvée ici, prévue ailleurs"].filter(Boolean).join(" ; ");
@@ -627,20 +770,55 @@
         throw new Error("PLOC n'a pas enregistré « " + name + " » comme prévu" + reason + ". " + (await is(before) ? "Le casier a été remis comme avant" : "Vérifie ce casier : il n'a pas pu être remis comme avant"));
     }
 
-    /** Brings the stock of a wine to `target` with inventory movements. Removes them if PLOC does not follow. */
+    /** Everything on a wine sheet except its quantity and dates: must survive our writes. */
+    function sheet(wine) {
+        const skip = ["bottles", "timestamp", "timeCreated", "timeLastModified", "base64", "filename"];
+        const clean = v => {
+            if (v === null || v === undefined || v === "" || v === 0) return null;
+            if (typeof v !== "object") return v;
+            const kept = Object.keys(v).sort().filter(k => !skip.includes(k)).map(k => [k, clean(v[k])]).filter(e => e[1] !== null);
+            return kept.length ? Object.fromEntries(kept) : null;
+        };
+        return JSON.stringify(clean(JSON.parse(JSON.stringify(wine))));
+    }
+    /** Writes the quantity on the wine sheet. */
+    async function setBottles(id, n) {
+        if (demo) { DEMO.wines.find(w => w.id === id).bottles = n; return; }
+        const wine = await sdk.cellar.wine.get(id), before = sheet(wine);
+        wine.bottles = n;
+        await wine.save();
+        if (sheet(await sdk.cellar.wine.get(id)) !== before) throw new Error("PLOC a modifié autre chose que la quantité sur la fiche « " + label(id) + " », vérifie-la");
+    }
+    const pause = ms => new Promise(resolve => setTimeout(resolve, demo ? 0 : ms));
+    /** The stock once it has stopped waiting for `target`: PLOC may update it a little after a movement. */
+    async function settledStock(id, target) {
+        for (const ms of [0, 250, 750]) { await pause(ms); if (await io.stock(id) === target) break; }
+        return io.stock(id);
+    }
+
+    /**
+     * Brings the stock of a wine to `target`: movements for the history, then the quantity of the sheet when PLOC did not
+     * update it from the movements. Puts everything back if the result is not right. Returns true when the sheet was written.
+     */
     async function writeStock(id, target, reasons) {
         const before = await io.stock(id), diff = target - before;
-        if (!diff) return;
+        if (!diff) return false;
         const known = new Set((await io.moves(id)).map(o => o.id)), byReason = new Map();
         for (let i = 0; i < -diff; i++) { const why = reasons[i] ?? REASONS[0][0]; byReason.set(why, (byReason.get(why) || 0) + 1); }
-        let reason = "";
+        let reason = "", direct = false;
         await io.lock();
         try {
             if (diff > 0) await io.move(id, REASONS[0][0], diff, 0);
             for (const [why, n] of byReason) await io.move(id, why, 0, n);
+            if (await settledStock(id, target) !== target) {
+                direct = true;
+                await setBottles(id, target);
+                await pause(300);
+            }
+            if (await io.stock(id) === target) return direct;
         } catch (e) { reason = " (" + e.message + ")"; }
-        if (await io.stock(id) === target) return;
         await undoStock(id, known);
+        try { if (await io.stock(id) !== before) await setBottles(id, before); } catch (e) { /* the stock is read again just below */ }
         throw new Error("PLOC n'a pas donné le stock attendu pour « " + label(id) + " »" + reason + ". " + (await io.stock(id) === before ? "Le stock a été remis comme avant" : "Vérifie ce vin : son stock était de " + before));
     }
     async function undoStock(id, known, all) {
@@ -746,6 +924,10 @@
                     if (isLoose(loc)) continue;
                     if (!same(contents(await io.rack(loc.id)), Object.fromEntries(Object.entries(loc.slots).map(([k, s]) => [k, actual(s)])))) throw new Error("« " + loc.name + " » a changé pendant la correction du stock, vérifie ce casier");
                 }
+                for (const id of concerned) if (await io.stock(id) !== (t.counted[id] || 0)) {
+                    delete state.fixed[id];
+                    throw new Error("Le stock de « " + label(id) + " » a changé après sa correction, vérifie ce vin");
+                }
                 state.done = true;
                 await saveMeta();
                 notice("PLOC est à jour : " + plural(cells, "emplacement corrigé", "emplacements corrigés") + ", " + plural(minus + plus, "bouteille ajustée", "bouteilles ajustées") + " en stock.");
@@ -772,7 +954,9 @@
         const step = (ok, text) => { good &&= ok; $("steps").append(el("li", ok ? "good" : "wrong", text)); };
         notice("Test en cours…");
         await locked(async () => {
-            const before = await io.rack(rack.id), slots = contents(before), look = settings(before), stock = await io.stock(id), known = new Set((await io.moves(id, true)).map(o => o.id));
+            const before = await io.rack(rack.id), slots = contents(before), look = settings(before), stock = await io.stock(id), history = await io.moves(id, true), known = new Set(history.map(o => o.id));
+            const card = demo ? null : await sdk.cellar.wine.get(id), look2 = sheet(card);
+            const sum = field => history.reduce((n, o) => n + (o[field] || 0), 0), how = direct => direct ? " (écrit sur la fiche du vin)" : " (par le mouvement)";
             if (!await io.backup()) { step(false, "Sauvegarde impossible : le test n'a pas commencé, rien n'a été modifié"); return; }
             step(true, "Sauvegarde créée");
             try {
@@ -781,9 +965,11 @@
                 const now = await io.stock(id);
                 if (now !== stock) step(true, "PLOC change lui-même le stock quand on vide un emplacement (" + stock + " puis " + now + ") : c'est pris en compte");
                 else {
-                    await writeStock(id, stock - 1, []);
-                    step(true, "Stock passé de " + stock + " à " + (stock - 1));
+                    const out = await writeStock(id, stock - 1, []);
+                    step(true, "Sortie : stock passé de " + stock + " à " + (stock - 1) + how(out));
                     step(same(contents(await io.rack(rack.id)), Object.assign({}, slots, { [key]: null })), "La sortie de stock ne touche pas aux autres emplacements");
+                    const back = await writeStock(id, stock, []);
+                    step(true, "Entrée : stock remonté à " + stock + how(back));
                 }
             } catch (e) { step(false, e.message); }
             // Always put everything back, whatever happened above.
@@ -791,12 +977,16 @@
                 await undoStock(id, known, true);           // also a movement PLOC would have added by itself
                 if (demo) DEMO.wines.find(w => w.id === id).bottles = stock;
                 if (!same(contents(await io.rack(rack.id)), slots)) await writeRack(rack.id, rack.name, Object.fromEntries(Object.entries(slots).filter(([k]) => slots[k])));
-                if (await io.stock(id) !== stock) await writeStock(id, stock, []);
+                await pause(500);
+                if (await io.stock(id) !== stock) await setBottles(id, stock);
+                await pause(500);
             } catch (e) { step(false, e.message); }
             const end = await io.rack(rack.id), left = await io.stock(id), extra = (await io.moves(id, true)).filter(o => !known.has(o.id)).length;
             step(same(contents(end), slots) && settings(end) === look, "Casier identique à celui du départ");
             step(left === stock, "Stock identique à celui du départ" + (left === stock ? " (" + stock + ")" : " : " + stock + " avant, " + left + " maintenant"));
-            step(!extra, extra ? "Un mouvement « " + COMMENT + " » reste dans l'historique de ce vin, il a servi à remettre le stock" : "Aucun mouvement de test laissé dans l'historique");
+            if (!demo) step(sheet(await sdk.cellar.wine.get(id)) === look2, "Fiche du vin intacte");
+            step(!extra, extra ? "Un mouvement de test reste dans l'historique de ce vin" : "Aucun mouvement de test laissé dans l'historique");
+            if (!demo) $("steps").append(el("li", "muted", "Détail technique : mode " + (card.inventoryMode ?? "absent") + ", stock " + stock + ", historique +" + sum("purchases") + " −" + sum("consumptions") + " (" + history.length + ")"));
         });
         tested = good;
         await queue(() => store.set("test", good));
@@ -828,14 +1018,20 @@
     // ---- Demo data, outside PLOC ------------------------------------------------------------------------------------
 
     const DEMO = (() => {
-        const list = [["a", "Domaine des Cigales", 2019, "Rouge, Bandol"], ["b", "Château Fictif", 2015, "Rouge, Pauillac"], ["c", "Clos du Mistral", 2021, "Blanc, Cassis"],
-            ["d", "Mas Imaginaire", 2020, "Rouge, Les Baux-de-Provence"], ["e", "Champagne Exemple", null, "Blanc, Champagne"], ["f", "Cuvée Inventée", 2022, "Rosé, Côtes de Provence"]];
+        const list = [["a", "Domaine des Cigales", 2019, "Rouge", "Bandol", "Provence", "#7a1f35"], ["b", "Château Fictif", 2015, "Rouge", "Pauillac", "Bordeaux", "#7a1f35"], ["c", "Clos de l'Œillet", 2021, "Blanc", "Cassis", "Provence", "#e3c766"],
+            ["d", "Mas Imaginaire", 2020, "Rouge", "Les Baux-de-Provence", "Provence", "#7a1f35"], ["e", "Champagne Exemple", null, "Blanc", "Champagne", "Champagne", "#e3c766"], ["f", "Cuvée Inventée", 2022, "Rosé", "Côtes de Provence", "Provence", "#e59a93"]];
         const rack = (id, name, rows) => ({ id, name, rows: rows.length, columns: rows[0].length, gridDirection: 1,
             rackItems: rows.flatMap((line, row) => [...line].map((w, column) => ({ row, column, wine: w === "." ? null : { id: w } }))) });
         const all = [rack("r1", "Casier du haut", ["aaabb.", "ccd..."]), rack("r2", "Casier du bas", ["ddd.", "e..."])];
         const stock = { e: 2, f: 0 };
         for (const r of all) for (const i of r.rackItems) if (i.wine && i.wine.id !== "e") stock[i.wine.id] = (stock[i.wine.id] || 0) + 1;
-        return { racks: all, wines: list.map(([id, name, vintage, info]) => ({ id, name, vintage, info, bottles: stock[id] })) };
+        // An invented label for each wine, except one to show the bottle used when there is no photo.
+        const photo = id => {
+            const w = list.find(l => l[0] === id);
+            if (id === "d") return null;
+            return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="240"><rect width="180" height="240" fill="#f7f1e3"/><rect x="10" y="10" width="160" height="220" fill="none" stroke="' + w[6] + '" stroke-width="4"/><circle cx="90" cy="80" r="34" fill="' + w[6] + '"/><text x="90" y="160" font-size="17" font-family="serif" text-anchor="middle" fill="#2c2c2c">' + w[1].replace("Domaine des ", "") + '</text><text x="90" y="195" font-size="24" font-family="serif" text-anchor="middle" fill="#2c2c2c">' + (w[2] || "Brut") + '</text></svg>');
+        };
+        return { racks: all, photo, wines: list.map(([id, name, vintage, color, appellation, region, hex]) => ({ id, name, vintage, color, appellation, region, hex, bottles: stock[id] })) };
     })();
 
     // ---- Start ----------------------------------------------------------------------------------------------------
@@ -851,20 +1047,78 @@
     }));
     $("tabCheck").addEventListener("click", () => tab(false));
     $("tabGaps").addEventListener("click", () => tab(true));
+    $("openRack").addEventListener("click", () => run(async () => {
+        if (demo) return notice("Démo : dans PLOC, ce bouton ouvre le casier de l'application.");
+        await sdk.ui.openRack({ id: state.locs[current].id });
+    }));
+    $("update").addEventListener("click", () => location.reload());
     $("csv").addEventListener("click", () => run(exportCsv));
     $("apply").addEventListener("click", () => run(apply));
     for (const b of document.querySelectorAll(".test")) b.addEventListener("click", () => run(test));
     for (const b of document.querySelectorAll(".backup")) b.addEventListener("click", () => run(backup));
     $("end").addEventListener("click", () => run(end));
 
+    /** Phones keep the old page for a while: reads the online one, which also refreshes the copy used by the next load. */
+    async function checkVersion() {
+        const mine = document.querySelector('meta[name="ploc:version"]').content;
+        $("version").textContent = "Version " + mine;
+        if (demo) return;
+        try {
+            const answer = await fetch(location.href, { cache: "reload" });
+            const online = answer.ok && (await answer.text()).match(/name="ploc:version" content="([\d.]+)"/)?.[1];
+            if (!online || online === mine) return;
+            $("version").textContent = "Version " + mine + ". La version " + online + " est en ligne.";
+            $("update").hidden = false;
+        } catch (e) { /* offline: nothing to propose */ }
+    }
+
+    /**
+     * Until version 0.4.2, racks named from the bottom or from the right were shown upside down: each answer was given for the
+     * opposite slot. Moves the answers to the slot really looked at, when that is what makes them match PLOC.
+     */
+    async function turnUpright() {
+        const said = [];
+        for (const loc of state.locs) {
+            if (isLoose(loc) || loc.upright) continue;
+            const flipRow = loc.direction === 3 || loc.direction === 4, flipColumn = loc.direction === 2 || loc.direction === 4;
+            const opposite = key => { const [row, column] = key.split("|").map(Number); return (flipRow ? loc.rows - 1 - row : row) + "|" + (flipColumn ? loc.columns - 1 - column : column); };
+            const answers = Object.entries(loc.slots).filter(([, s]) => s.status === OK || s.status === OTHER);
+            const unknown = Object.values(loc.slots).some(s => s.status === UNKNOWN);
+            if ((flipRow || flipColumn) && (answers.length || unknown)) {
+                const seen = answers.filter(([k, s]) => s.want || actual(s) || loc.slots[opposite(k)]?.want);
+                const now = seen.filter(([, s]) => s.status === OK).length, then = seen.filter(([k, s]) => loc.slots[opposite(k)] && loc.slots[opposite(k)].want === actual(s)).length;
+                if (then > now) {
+                    if (!await ask("Remettre « " + loc.name + " » à l'endroit ?\n\nUne version précédente affichait ce casier à l'envers. Tes réponses vont être déplacées sur les bons emplacements : "
+                        + then + " sur " + seen.length + " seront conformes, contre " + now + " aujourd'hui.", "Remettre à l'endroit")) continue;
+                    const slots = {};
+                    for (const key in loc.slots) slots[key] = freshSlot(loc.slots[key].want);
+                    for (const [key, s] of answers) {
+                        const real = slots[opposite(key)], here = actual(s);
+                        if (!real) continue;
+                        real.status = here === real.want ? OK : OTHER;
+                        real.found = here === real.want ? null : here;
+                    }
+                    loc.slots = slots;
+                    said.push("« " + loc.name + " » est remis à l'endroit : " + then + " réponses conformes sur " + seen.length + ".");
+                } else said.push("« " + loc.name + " » était affiché à l'envers et tes réponses n'ont pas pu être replacées : vérifie-les sur le plan.");
+            }
+            loc.upright = true;
+            await saveLoc(loc);
+        }
+        return said;
+    }
+
     async function init() {
+        checkVersion();
         await loadCellar();                                 // first read alone: PLOC asks for the permission once
         tested = await store.get("test") === true;
         await restore();
         if (demo) notice("Démo avec une cave fictive. Ouvre cette page depuis PLOC pour contrôler la tienne.");
         if (state) {
+            const turned = state.done ? [] : await turnUpright();
+            if (turned.length) notice(turned.join(" "));
             const moved = state.done ? [] : await resync();
-            if (moved.length) notice("La cave a changé dans PLOC depuis ta dernière visite. Contrôle à nouveau ce qui reste ouvert : " + moved.join(", ") + ".");
+            if (moved.length) notice(turned.concat("").join(" ") + "La cave a changé dans PLOC depuis ta dernière visite. Contrôle à nouveau ce qui reste ouvert : " + moved.join(", ") + ".");
             firstOpen();
         }
         render();
