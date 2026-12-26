@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="food-pairing">
 <meta name="description" content="Dis ce que tu cuisines : la mini-app choisit dans ta cave le vin de chaque plat, à son apogée, dans ton budget, en soignant l'enchaînement du menu.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.1.0">
+<meta name="ploc:version" content="0.3.0">
 <meta name="ploc:category" content="tasting">
 <meta name="ploc:permissions" content="read">
 <title>Accords de ma cave</title>
@@ -35,7 +35,6 @@
     .course .top button { padding: 0; }
     .read { margin: 6px 0 0; font-size: .9rem; color: var(--muted); }
     .read.no { color: var(--warn); }
-    .read + select { margin-top: 6px; }
     label { display: block; }
     fieldset { border: 0; padding: 0; margin: 0 0 16px; }
     legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
@@ -55,10 +54,26 @@
     .why b { font-weight: 600; }
     .good { color: var(--ok); } .careful { color: var(--warn); }
     .link { border-left: 3px solid var(--warn); padding: 4px 12px; margin: 0 0 12px; font-size: .9rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+    .chips button { font-size: .9rem; padding: 6px 12px; }
+    .extra { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .choice { padding: 12px 0; border-top: 1px solid var(--line); }
+    .choice > div:first-child { display: flex; gap: 12px; align-items: center; }
+    .choice small { display: block; color: var(--muted); line-height: 1.35; }
+    .bill { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .bill td, .bill th { padding: 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+    .bill td { text-align: right; white-space: nowrap; padding-left: 12px; }
+    .bill tr:last-child > * { border-bottom: 0; font-weight: 600; }
+    .bill small { display: block; color: var(--muted); }
+    .plan { list-style: none; margin: 0; padding: 0; }
+    .plan li { display: grid; grid-template-columns: 76px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .plan li:last-child { border-bottom: 0; }
+    .plan time { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .plan .serve b { color: var(--accent); }
+    .plan small { display: block; color: var(--muted); }
     details { margin-top: 12px; }
     summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; cursor: pointer; }
-    .other { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; margin-top: 8px; }
-    .other small { display: block; color: var(--muted); line-height: 1.35; }
 </style>
 </head>
 <body>
@@ -81,8 +96,13 @@
                 <div class="two"><label>De (€)<input type="number" id="min" min="0" inputmode="numeric" placeholder="0"></label><label>À (€)<input type="number" id="max" min="0" inputmode="numeric" placeholder="sans limite"></label></div>
                 <label class="check" id="unpricedRow" hidden><input type="checkbox" id="unpriced"><span id="unpricedText"></span></label>
             </fieldset>
-            <label for="guests" style="font-weight:600;margin-bottom:8px">Nombre de convives</label>
-            <input type="number" id="guests" min="1" max="50" value="4" inputmode="numeric">
+            <fieldset><legend>Vins après leur apogée</legend>
+                <div class="row"><button type="button" data-past="allow" aria-pressed="true">Les proposer</button><button type="button" data-past="prefer" aria-pressed="false">Les privilégier</button><button type="button" data-past="avoid" aria-pressed="false">Les éviter</button></div>
+            </fieldset>
+            <fieldset style="margin:0"><legend>Le repas</legend>
+                <div class="two"><label>Convives<input type="number" id="guests" min="1" max="50" value="4" inputmode="numeric"></label><label>Heure du début<input type="time" id="time" value="20:00"></label></div>
+                <label class="muted" style="margin-top:8px">Où sont tes bouteilles ?<select id="from"><option value="12">En cave fraîche (environ 12 °C)</option><option value="16">En cave tempérée (environ 16 °C)</option><option value="20">Dans une pièce (environ 20 °C)</option></select></label>
+            </fieldset>
         </div>
         <button type="submit" class="main">Trouver les vins</button>
     </form>
@@ -728,7 +748,7 @@
         const inside = (from, to, sure) => {
             const src = sure ? "" : " estimée";
             if (YEAR < from) return { score: Math.max(10, 60 - 18 * (from - YEAR)), text: "Trop jeune, à attendre jusqu'en " + from + (sure ? "" : " environ"), state: "young", sure };
-            if (YEAR > to) return { score: Math.max(5, 60 - 14 * (YEAR - to)), text: "Garde" + src + " dépassée depuis " + to + ", à goûter avant", state: "past", sure };
+            if (YEAR > to) return { score: 0, over: YEAR - to, text: (sure ? "Après la période de ta fiche (" : "Après sa garde estimée (") + to + "), à goûter avant de servir", state: "past", sure };
             const part = (YEAR - from) / Math.max(1, to - from);
             if (to - from > 3 && part < .25) return { score: 78, text: "Prêt, encore jeune (jusqu'en " + to + (sure ? ")" : " environ)"), state: "early", sure };
             if (part <= .8 || to - from <= 3) return { score: 100, text: "À son apogée" + src + " (" + from + "-" + to + ")", state: "peak", sure };
@@ -740,7 +760,7 @@
             if (YEAR < af) return df && YEAR >= df ? { score: Math.max(60, 82 - 5 * (af - YEAR)), text: "Prêt à boire, apogée en " + af, state: "early", sure: true }
                 : { score: Math.max(10, 72 - 14 * (af - YEAR)), text: "Encore jeune, apogée en " + af, state: "young", sure: true };
             return dt && YEAR <= dt ? { score: 88, text: "Après son apogée, à boire sans tarder (" + dt + ")", state: "late", sure: true }
-                : { score: Math.max(5, 62 - 12 * (YEAR - at)), text: "Apogée dépassée depuis " + at + ", à goûter avant", state: "past", sure: true };
+                : { score: 0, over: YEAR - Math.max(at, dt), text: "Après l'apogée de ta fiche (" + at + "), à goûter avant de servir", state: "past", sure: true };
         }
         if (df && dt && dt >= df) return inside(df, dt, true);
         const vintage = yearOk(w.vintage);
@@ -822,11 +842,11 @@
     const BY_STAGE = { apero: "apero", fromage: "plateau", dessert: "dessert" };
     const CHEESE = ["chevre", "presse", "brebis", "bleu", "molle", "lavee", "plateau"], SWEETS = ["chocolat", "fruit", "rouges", "creme", "dessert"];
 
-    /** Comprend un plat écrit librement. Renvoie null si rien n'est reconnu. */
-    function readDish(stage, text, forced) {
+    /** Comprend un plat écrit librement. chosen : { ids, twists } cochés à la main, qui remplacent la lecture du texte. Null si rien n'est reconnu. */
+    function readDish(stage, text, chosen) {
         let rest = single(text);
         const ids = [];
-        if (forced) ids.push(forced);
+        if (chosen) ids.push(...chosen.ids);
         else for (const { id, key } of LEXICON) {
             if (!rest.includes(key)) continue;
             // Au dessert, seuls les desserts ; au fromage, seuls les fromages (« pomme », « chèvre »...).
@@ -836,14 +856,14 @@
             rest = rest.replaceAll(key, " # ");
             if (!ids.includes(id)) ids.push(id);
         }
-        const full = single(text), twists = stage === "dessert" || stage === "fromage" ? [] : TWISTS.filter(t => t[2].some(k => (forced ? full : rest).includes(single(k))));
+        const twists = chosen ? TWISTS.filter(t => chosen.twists.includes(t[0])) : stage === "dessert" || stage === "fromage" ? [] : TWISTS.filter(t => t[2].some(k => rest.includes(single(k))));
         if (!ids.length) { if (BY_STAGE[stage]) ids.push(BY_STAGE[stage]); else return null; }
         // Ce qui décide de l'accord passe devant : les épices d'un poulet au curry, le chocolat d'une poire Belle-Hélène.
         const drop = (strong, weak) => { if (ids.includes(strong)) for (const id of [...ids]) if (id !== strong && (!weak || weak.includes(id))) ids.splice(ids.indexOf(id), 1); };
-        drop("epice"); drop("orient"); drop("montagne"); drop("chocolat"); drop("cremeux", ["italien"]); drop("choucroute"); drop("foiegras", ["canard"]);
+        if (!chosen) { drop("epice"); drop("orient"); drop("montagne"); drop("chocolat"); drop("cremeux", ["italien"]); drop("choucroute"); drop("foiegras", ["canard"]); }
         // « Risotto aux Saint-Jacques » : l'ingrédient noble compte plus que le support.
-        const support = ["champignon", "italien", "cremeux", "legume", "oeuf", "barbecue"], main = ids.filter(id => !support.includes(id));
-        const used = (main.length ? main : ids).slice(0, 2), score = {};
+        const support = ["champignon", "italien", "cremeux", "legume", "oeuf", "barbecue"], main = chosen ? [] : ids.filter(id => !support.includes(id));
+        const used = chosen ? ids : (main.length ? main : ids).slice(0, 2), score = {};
         for (const st in STYLES) {
             let v = used.reduce((n, id) => n + (DISHES[id][1][st] ?? 12), 0) / used.length;
             const extra = main.length ? ids.filter(id => support.includes(id) && id !== "barbecue").map(id => DISHES[id][1][st] ?? 12) : [];
@@ -853,22 +873,32 @@
         }
         const best = Math.max(...Object.values(score));
         for (const st in score) score[st] = Math.round(score[st] * 98 / best);
-        return { ids: used, score, twists: twists.map(t => t[0]), text, name: used.map(id => DISHES[id][0]).join(" et "), why: DISHES[used[0]][2], evolved: ids.some(id => ["gibier", "truffe", "champignon"].includes(id)) || twists.some(t => ["truffe", "champignons"].includes(t[0])) };
+        return { ids: used, score, twists: twists.map(t => t[0]), text, name: used.map(id => DISHES[id][0]).join(" + "), why: used.length > 1 ? "le meilleur compromis entre " + used.map(id => DISHES[id][0].toLowerCase()).join(" et ") : DISHES[used[0]][2], evolved: ids.some(id => ["gibier", "truffe", "champignon"].includes(id)) || twists.some(t => ["truffe", "champignons"].includes(t[0])) };
+    }
+
+    // Années au-delà de l'apogée qu'un style supporte bien. Une date dépassée n'écarte pas un vin : elle peut être mal renseignée.
+    const PATIENCE = { rp: 12, rr: 8, ox: 25, mu: 20, bl: 20, bg: 5, ef: 5, ba: 4, rl: 4, bv: 3, ro: 2 };
+    /** past : que faire des vins après leur apogée : "allow" (à égalité ou presque), "prefer" (d'abord), "avoid" (en dernier). */
+    function matScore(w, past) {
+        const m = w.maturity;
+        if (m.state !== "past") return m.score;
+        const wear = m.over / PATIENCE[w.style[0]];
+        return past === "avoid" ? Math.max(5, 50 - 40 * wear) : past === "prefer" ? Math.max(45, 116 - 18 * wear) : Math.max(30, 97 - 28 * wear);
     }
 
     const pairing = (dish, w) => Math.max(dish.score[w.style[0]], w.style[1] ? dish.score[w.style[1]] * .9 : 0);
 
     /** Note d'un vin sur un plat : l'accord pèse 60 %, la maturité 40 %. */
-    function rate(dish, w, need) {
+    function rate(dish, w, need, past) {
         const pair = pairing(dish, w), m = w.maturity;
-        let total = pair * .6 + m.score * .4;
+        let total = pair * .6 + matScore(w, past) * .4;
         const text = single(dish.text), region = REGIONS.some(([dishes, places]) => dishes.some(d => text.includes(single(d))) && has(words([w.appellation, w.region, w.country].join(" ")), places));
         if (region && pair >= 60) total += 4;
-        if (dish.evolved && ["rr", "rp", "bg"].includes(w.style[0]) && (m.state === "peak" || m.state === "late")) total += 3;
+        if (dish.evolved && ["rr", "rp", "bg"].includes(w.style[0]) && ["peak", "late", "past"].includes(m.state)) total += 3;
         if (m.state === "late") total += 1.5;               // à accord égal, celui qui n'attendra pas
         if (w.bottles < need) total -= 5;
         if (pair < 60) total = Math.min(total, 45);         // un vin à son apogée ne rattrape pas un mauvais accord
-        if (m.state === "young" || m.state === "past") total = Math.min(total, 62);
+        if (m.state === "young" || (m.state === "past" && past === "avoid")) total = Math.min(total, 62);
         return { w, pair: Math.round(pair), total, region };
     }
 
@@ -885,8 +915,8 @@
     }
 
     /** Le meilleur vin par plat, en tenant compte de l'enchaînement. picks : choix imposés { index: id }. */
-    function plan(courses, wines, need, picks = {}) {
-        const lists = courses.map(c => wines.map(w => rate(c.dish, w, need)).sort((a, b) => b.total - a.total));
+    function plan(courses, wines, need, picks = {}, past = "allow") {
+        const lists = courses.map(c => wines.map(w => rate(c.dish, w, need, past)).sort((a, b) => b.total - a.total));
         let beam = [{ list: [], sum: 0 }];
         courses.forEach((c, i) => {
             const options = picks[i] ? lists[i].filter(r => r.w.id === picks[i]) : lists[i].slice(0, 14);
@@ -898,14 +928,58 @@
         return { chosen: beam[0]?.list || [], lists };
     }
     /** Un seul vin pour tout : il doit d'abord ne trahir aucun plat. */
-    function planOne(courses, wines, need) {
+    function planOne(courses, wines, need, past = "allow") {
         return wines.map(w => {
-            const all = courses.map(c => rate(c.dish, w, need)), worst = Math.min(...all.map(r => r.pair)), mean = all.reduce((n, r) => n + r.pair, 0) / all.length;
+            const all = courses.map(c => rate(c.dish, w, need, past)), worst = Math.min(...all.map(r => r.pair)), mean = all.reduce((n, r) => n + r.pair, 0) / all.length;
             const pair = Math.round(worst * .6 + mean * .4);
-            let total = pair * .6 + w.maturity.score * .4 - (w.bottles < need ? 5 : 0);
-            if (w.maturity.state === "young" || w.maturity.state === "past") total = Math.min(total, 62);
+            let total = pair * .6 + matScore(w, past) * .4 - (w.bottles < need ? 5 : 0);
+            if (w.maturity.state === "young" || (w.maturity.state === "past" && past === "avoid")) total = Math.min(total, 62);
             return { w, pair, worst, weak: courses[all.findIndex(r => r.pair === worst)], total: worst < 40 ? Math.min(total, 45) : total };
         }).sort((a, b) => b.total - a.total);
+    }
+
+    // ---- Le service ----  Températures et durées : ordres de grandeur (réfrigérateur à 5 °C, pièce à 20 °C).
+    const LENGTH = { apero: 45, entree: 40, plat: 50, fromage: 20, dessert: 30 };
+    const COOLING = .44;                                    // par heure
+    const quarter = minutes => Math.max(15, Math.round(minutes / 15) * 15);
+    /** Ce qu'il faut faire avant de servir : { target, range, fridge, warm, decant, open, stand } en minutes avant le service. */
+    function serviceOf(w, from) {
+        const st = w.style[0], own = w.service, ok = own && own.from >= 4 && own.to <= 22 && own.to >= own.from, range = ok ? [own.from, own.to] : STYLES[st].t;
+        const target = (range[0] + range[1]) / 2, age = w.vintage ? YEAR - w.vintage : 0, red = ["rl", "rr", "rp"].includes(st), out = { range, target };
+        if (from - target > 1) out.fridge = quarter(60 * Math.log((from - 5) / (target - 5)) / COOLING);
+        else if (target - from > 1) out.warm = quarter(60 * Math.log((20 - from) / Math.max(1.5, 20 - target)) / COOLING);
+        if (st === "rp" && age && age < 8) out.decant = 60;
+        else if (st === "ox") out.open = 120;
+        // Le frais ou la sortie de cave d'abord, la carafe ou l'ouverture ensuite.
+        if (out.fridge && out.decant) out.fridge += out.decant;
+        if (out.warm) out.warm = Math.max(out.warm, (out.decant || out.open || -5) + 5);
+        if (red && age >= 15) out.stand = true;             // dépôt : bouteille debout, pas de carafe
+        return out;
+    }
+    /** Les gestes de la soirée, dans l'ordre. items : [{ w, stage, qty }], start : heure du repas en minutes. */
+    function schedule(items, start, from) {
+        const at = {}, steps = [];
+        let time = start;
+        for (const stage of ["apero", "entree", "plat", "fromage", "dessert"]) {
+            const n = new Set(items.filter(x => x.stage === stage).map(x => x.course)).size;
+            at[stage] = time; time += n * LENGTH[stage];
+        }
+        const seen = new Set();
+        for (const x of items) {
+            const s = serviceOf(x.w, from), serve = at[x.stage] + x.rank * LENGTH[x.stage];
+            const add = (minutes, action) => steps.push({ time: serve - minutes, action, w: x.w, qty: x.qty });
+            if (!seen.has(x.w.id)) {
+                if (s.stand) steps.push({ time: -Infinity, action: "Mettre debout, sans la secouer", w: x.w, qty: x.qty });
+                if (s.fridge) add(s.fridge, "Mettre au réfrigérateur");
+                if (s.warm) add(s.warm, "Sortir de la cave");
+                if (s.decant) add(s.decant, "Mettre en carafe");
+                if (s.open) add(s.open, "Ouvrir, sans carafe");
+                if (x.w.maturity.state === "past") add(20, "Ouvrir et goûter, avec une autre bouteille prête");
+            }
+            seen.add(x.w.id);
+            steps.push({ time: serve, action: "Servir", w: x.w, qty: x.qty, serve: true, stage: x.stage });
+        }
+        return steps.sort((a, b) => a.time - b.time);
     }
 
 
@@ -916,8 +990,8 @@
     const STAGES = { apero: "Apéritif", entree: "Entrée", plat: "Plat", fromage: "Fromage", dessert: "Dessert" };
     const HINTS = { apero: "Gougères, toasts… (facultatif)", entree: "Huîtres, foie gras, salade de chèvre…", plat: "Gigot d'agneau, poulet au curry…", fromage: "Comté, roquefort… (facultatif)", dessert: "Tarte aux pommes, fondant au chocolat…" };
     const BUDGETS = [["Peu importe", "", ""], ["Jusqu'à 15 €", "", 15], ["15 à 30 €", 15, 30], ["30 à 60 €", 30, 60], ["60 € et plus", 60, ""]];
-    let wines = [], unknownStyle = 0, racks = [], mode = "each", picks = {}, last = null;
-    const courses = [{ stage: "plat", text: "", forced: "" }];
+    let wines = [], unknownStyle = 0, racks = [], mode = "each", past = "allow", picks = {}, extras = {}, last = null;
+    const courses = [{ stage: "plat", text: "", chosen: null }];
 
     function el(tag, cls, text) {
         const node = document.createElement(tag);
@@ -1016,30 +1090,37 @@
 
     function drawCourses() {
         $("courses").replaceChildren(...courses.map((c, i) => {
-            const box = el("div", "course"), top = el("div", "top"), stage = el("select"), text = el("input"), read = el("p", "read"), kind = el("select");
+            const box = el("div", "course"), top = el("div", "top"), stage = el("select"), text = el("input"), read = el("p", "read"), kind = el("details");
             stage.setAttribute("aria-label", "Moment du repas");
             for (const [value, name] of Object.entries(STAGES)) stage.add(new Option(name, value));
             stage.value = c.stage;
-            stage.addEventListener("change", () => { c.stage = stage.value; c.forced = ""; drawCourses(); });
+            stage.addEventListener("change", () => { c.stage = stage.value; c.chosen = null; drawCourses(); });
             const remove = button("×", () => { courses.splice(i, 1); drawCourses(); });
             remove.setAttribute("aria-label", "Retirer ce plat");
             remove.disabled = courses.length === 1;
             top.append(stage, remove);
             text.type = "text"; text.value = c.text; text.placeholder = HINTS[c.stage]; text.maxLength = 120; text.autocomplete = "off";
             text.setAttribute("aria-label", "Plat : " + STAGES[c.stage]);
-            kind.setAttribute("aria-label", "Type de plat");
-            const understand = () => {
-                const dish = readDish(c.stage, c.text, c.forced), empty = !c.text.trim();
-                read.className = "read" + (dish || empty ? "" : " no");
-                read.textContent = empty && !dish ? "" : dish ? "Compris : " + dish.name + (dish.twists.length ? ", avec " + dish.twists.join(" et ") : "") : "Plat non reconnu. Choisis ce qui s'en rapproche :";
-                kind.hidden = empty && !c.forced;
-            };
             const sweet = c.stage === "dessert", cheese = c.stage === "fromage";
-            kind.add(new Option("Ce n'est pas ça ? Choisir le type", ""));
-            for (const [id, d] of Object.entries(DISHES)) if (sweet ? SWEETS.includes(id) : cheese ? CHEESE.includes(id) : !SWEETS.includes(id)) kind.add(new Option(d[0], id));
-            kind.value = c.forced;
-            kind.addEventListener("change", () => { c.forced = kind.value; understand(); });
-            text.addEventListener("input", () => { c.text = text.value; c.forced = ""; kind.value = ""; understand(); });
+            const types = Object.entries(DISHES).filter(([id]) => sweet ? SWEETS.includes(id) : cheese ? CHEESE.includes(id) : !SWEETS.includes(id) && (id === "chevre" || id === "bleu" || !CHEESE.includes(id)) && (id !== "apero" || c.stage === "apero"));
+            const now = () => { const d = readDish(c.stage, c.text, c.chosen); return { ids: d ? [...d.ids] : [], twists: d ? [...d.twists] : [] }; };
+            const toggle = (list, value) => {
+                const next = now(), at = next[list].indexOf(value);
+                if (at >= 0) next[list].splice(at, 1); else next[list].push(value);
+                c.chosen = next.ids.length ? next : null;
+                understand();
+            };
+            const chips = (list, entries) => { const row = el("div", "chips"); for (const [value, name] of entries) { const b = button(name, () => toggle(list, value)); b.dataset.list = list; b.dataset.value = value; row.append(b); } return row; };
+            kind.append(el("summary", "", "Préciser, plusieurs choix possibles"), chips("ids", types.map(([id, d]) => [id, d[0]])));
+            if (!sweet && !cheese) kind.append(el("p", "muted", "Avec, ou préparé :"), chips("twists", TWISTS.map(t => [t[0], t[0]])));
+            const understand = () => {
+                const dish = readDish(c.stage, c.text, c.chosen), empty = !c.text.trim() && !c.chosen, on = now();
+                read.className = "read" + (dish || empty ? "" : " no");
+                read.textContent = dish ? "Compris : " + dish.name + (dish.twists.length ? ", avec " + dish.twists.join(" et ") : "") : empty ? "" : "Plat non reconnu. Coche ce qui s'en rapproche :";
+                if (!dish && !empty) kind.open = true;
+                for (const b of kind.querySelectorAll("button")) b.setAttribute("aria-pressed", String(on[b.dataset.list].includes(b.dataset.value)));
+            };
+            text.addEventListener("input", () => { c.text = text.value; c.chosen = null; understand(); });
             understand();
             box.append(top, text, read, kind);
             return box;
@@ -1058,10 +1139,10 @@
 
     function search(event) {
         event?.preventDefault();
-        picks = {};
-        const order = Object.keys(STAGES), list = courses.map(c => ({ ...c, dish: readDish(c.stage, c.text, c.forced) })).sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
+        picks = {}; extras = {};
+        const order = Object.keys(STAGES), list = courses.map(c => ({ ...c, dish: readDish(c.stage, c.text, c.chosen) })).sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
         const lost = list.find(c => !c.dish);
-        if (lost) return message(lost.text.trim() ? "Je ne reconnais pas « " + lost.text.trim() + " ». Choisis le type de plat juste en dessous." : "Écris d'abord ce que tu cuisines (" + STAGES[lost.stage].toLowerCase() + ").");
+        if (lost) return message(lost.text.trim() ? "Je ne reconnais pas « " + lost.text.trim() + " ». Coche le type de plat juste en dessous." : "Écris ou coche d'abord ce que tu cuisines (" + STAGES[lost.stage].toLowerCase() + ").");
         const min = Number($("min").value) || 0, max = Number($("max").value) || Infinity, guests = Math.min(50, Math.max(1, Number($("guests").value) || 4));
         if (max < min) return message("Le montant maximum est plus petit que le minimum.");
         const limited = min > 0 || max < Infinity;
@@ -1069,23 +1150,23 @@
         if (!pool.length) return message("Aucun vin en stock dans cette fourchette de prix. Élargis le montant" + (wines.some(w => !w.price) ? " ou inclus les vins sans prix connu." : "."));
         // Une bouteille donne 6 à 7 verres : un verre par plat s'il y en a plusieurs, environ un verre et demi sinon.
         const one = mode === "one" && list.length > 1, need = Math.max(1, Math.ceil(guests * (one ? Math.min(3, list.length) : list.length > 1 ? 1 : 1.5) / 6));
-        last = { list, pool, need, one };
+        const [h, mn] = ($("time").value || "20:00").split(":").map(Number);
+        last = { past, list, pool, need, one, guests, start: h * 60 + mn, from: Number($("from").value) };
         show();
         $("results").scrollIntoView({ block: "start" });
     }
     function message(text) { const c = el("div", "card"); c.append(el("p", "careful", text)); c.firstChild.style.margin = "0"; $("results").replaceChildren(el("h2", "", "Résultat"), c); $("results").scrollIntoView({ block: "start" }); }
 
-    const TONE = { peak: "good", late: "good", early: "", unknown: "", young: "careful", past: "careful" };
+    const TONE = { peak: "good", late: "good", early: "", unknown: "", young: "careful", past: "" };
+    const span = m => m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "");
     function advice(w) {
-        const st = w.style[0], own = w.service, ok = own && own.from >= 4 && own.to <= 22 && own.to >= own.from, [a, b] = ok ? [own.from, own.to] : STYLES[st].t, age = w.vintage ? YEAR - w.vintage : 0;
-        let text = "Sers entre " + a + " et " + b + " °C.";
-        if (st === "rp" && age && age < 8) text += " Carafe-le environ une heure avant.";
-        else if (["rr", "rp", "rl"].includes(st) && age >= 15) text += " Ouvre-le juste avant, sans carafe : un vin de cet âge est fragile.";
-        else if (st === "ox") text += " Ouvre-le quelques heures avant.";
-        return text;
+        const s = serviceOf(w, last.from), parts = ["entre " + s.range[0] + " et " + s.range[1] + " °C"];
+        parts.push(s.fridge ? "réfrigérateur " + span(s.fridge) + " avant" : s.warm ? "à sortir de la cave " + span(s.warm) + " avant" : "déjà à bonne température");
+        parts.push(s.decant ? "carafe " + span(s.decant) + " avant" : s.open ? "à ouvrir " + span(s.open) + " avant, sans carafe" : s.stand ? "pas de carafe, à ouvrir juste avant" : "pas de carafe");
+        return parts.join(", ") + ".";
     }
-    function card(w, verdict, reason, need) {
-        const c = el("div", "card"), top = el("div", "wine"), text = el("div"), list = el("ul", "why"), places = placesOf(w.id);
+    function card(w, verdict, reason, need, remove) {
+        const c = el("div", remove ? "extra" : "card"), top = el("div", "wine"), text = el("div"), list = el("ul", "why"), places = placesOf(w.id);
         const add = (name, value, cls) => { const li = el("li"); li.append(el("b", "", name + " : "), el("span", cls || "", value)); list.append(li); };
         text.append(el("div", "name", title(w)), el("div", "muted", [w.appellation || w.region, STYLES[w.style[0]].name].filter(Boolean).join(", ")),
             el("div", "muted", [w.price ? "environ " + euros(w.price) : "prix inconnu", plural(w.bottles, "bouteille", "bouteilles")].join(", ")));
@@ -1096,50 +1177,113 @@
         add("Quantité", "prévois " + plural(need, "bouteille", "bouteilles") + (w.bottles < need ? ", tu n'en as que " + w.bottles : ""), w.bottles < need ? "careful" : "");
         if (places.length) add("Où", places.slice(0, 2).join(" ; ") + (places.length > 2 ? " ; et " + (places.length - 2) + " ailleurs" : ""));
         c.append(top, list);
-        if (inPloc) c.append(button("Ouvrir la fiche PLOC", () => sdk.ui.openWine({ id: w.id })));
+        const actions = el("div", "row");
+        if (inPloc) actions.append(button("Ouvrir la fiche PLOC", () => sdk.ui.openWine({ id: w.id })));
+        if (remove) actions.append(button("Retirer ce vin", remove));
+        c.append(actions);
         return c;
     }
     const verdict = pair => pair >= 88 ? ["Excellent", "good"] : pair >= 74 ? ["Très bon", "good"] : pair >= 60 ? ["Correct", ""] : ["Faute de mieux", "careful"];
-    function others(rows, choose) {
+    /** choose remplace le vin proposé, add en ouvre un de plus pour le même plat. */
+    function others(rows, choose, add) {
         if (!rows.length) return [];
         const box = el("details");
         box.append(el("summary", "", "Autres choix dans ta cave"));
         for (const r of rows) {
-            const b = button("", () => choose(r.w), "other"), text = el("span", "", title(r.w));
+            const line = el("div", "choice"), top = el("div"), text = el("div", "", title(r.w)), two = el("div", "pair");
             text.append(el("small", "", verdict(r.pair)[0] + ", " + STYLES[r.w.style[0]].name.toLowerCase() + (r.w.price ? ", " + euros(r.w.price) : "")), el("small", "", r.w.maturity.text));
-            b.append(thumb(r.w, "small"), text);
-            box.append(b);
+            top.append(thumb(r.w, "small"), text);
+            two.append(button("Remplacer", () => choose(r.w)), button("Ajouter aussi", () => add(r.w)));
+            line.append(top, two);
+            box.append(line);
         }
         return [box];
     }
-    /** Les autres bons choix : pas de vin trop jeune ou passé, sauf s'il n'y a que cela. */
-    function choices(rows, chosenId) {
-        const left = rows.filter(x => x.w.id !== chosenId && x.pair >= 60), ready = left.filter(x => !["young", "past"].includes(x.w.maturity.state));
-        return (ready.length ? ready : left).slice(0, 5);
+    /** Les autres bons choix : pas de vin trop jeune, sauf s'il n'y a que cela. */
+    function choices(rows, taken) {
+        const left = rows.filter(x => !taken.includes(x.w.id) && x.pair >= 60), ready = left.filter(x => x.w.maturity.state !== "young" && (last.past !== "avoid" || x.w.maturity.state !== "past"));
+        return (ready.length ? ready : left).slice(0, 6);
     }
     const idealOf = dish => Object.entries(dish.score).sort((a, b) => b[1] - a[1]).slice(0, 2).map(s => STYLES[s[0]].name.toLowerCase()).join(" ou ");
 
     function show() {
-        const { list, pool, need, one } = last, out = [el("h2", "", "Ma sélection")];
+        const { past, list, pool, need, one } = last, out = [el("h2", "", "Ma sélection")], served = [];
+        const reasonOf = (r, dish) => r.pair >= 60 ? dish.why[0].toUpperCase() + dish.why.slice(1) + (r.region ? ". Et il vient de la même région que le plat" : "") + "." : "Rien de vraiment adapté ici. L'idéal : " + idealOf(dish) + ".";
+        /** Un plat et ses vins : le principal, puis ceux qu'on a ajoutés. */
+        const block = (key, rows, r, reason, stage, course, rank) => {
+            const more = (extras[key] || []).map(id => rows.find(x => x.w.id === id)).filter(x => x && x.w.id !== r.w.id), each = Math.max(1, Math.ceil(need / (1 + more.length)));
+            const c = card(r.w, verdict(r.pair), reason(r), each);
+            for (const x of more) c.append(card(x.w, verdict(x.pair), reason(x), each, () => { extras[key] = extras[key].filter(id => id !== x.w.id); show(); }));
+            for (const x of [r, ...more]) served.push({ w: x.w, stage, qty: each, course, rank });
+            const taken = [r.w.id, ...more.map(x => x.w.id)];
+            c.append(...others(choices(rows, taken), w => { picks[key] = w.id; extras[key] = (extras[key] || []).filter(id => id !== w.id); show(); }, w => { picks[key] = r.w.id; (extras[key] ||= []).push(w.id); show(); }));
+            return c;
+        };
         if (one) {
-            const rows = planOne(list, pool, need), r = rows.find(x => x.w.id === picks.one) || rows[0];
-            const c = card(r.w, verdict(r.pair), r.worst < 60 ? "Il est moins à l'aise avec : " + r.weak.dish.name.toLowerCase() + "." : "Il convient à tous tes plats.", need);
-            c.append(...others(choices(rows, r.w.id), w => { picks.one = w.id; show(); }));
+            const rows = planOne(list, pool, need, past), r = rows.find(x => x.w.id === picks.one) || rows[0];
             if (r.worst < 60) out.push(el("p", "link", "Tes plats demandent des vins différents. « Un par plat » donnera un meilleur accord."));
-            out.push(c);
+            out.push(block("one", rows, r, x => x.worst < 60 ? "Il est moins à l'aise avec : " + x.weak.dish.name.toLowerCase() + "." : "Il convient à tous tes plats.", list[0].stage, 0, 0));
         } else {
-            const { chosen, lists } = plan(list, pool, need, picks);
+            const { chosen, lists } = plan(list, pool, need, picks, past), ranks = {};
             chosen.forEach((r, i) => {
-                const { stage, dish, text } = list[i], note = step(chosen[i - 1]?.w, r.w, stage)[1];
+                const { stage, dish, text } = list[i], note = step(chosen[i - 1]?.w, r.w, stage)[1], rank = ranks[stage] = (ranks[stage] ?? -1) + 1;
                 out.push(el("h2", "", STAGES[stage] + (text.trim() ? " : " + text.trim() : "")));
                 if (note) out.push(el("p", "link", note));
-                const c = card(r.w, verdict(r.pair), r.pair >= 60 ? dish.why[0].toUpperCase() + dish.why.slice(1) + (r.region ? ". Et il vient de la même région que le plat" : "") + "." : "Rien de vraiment adapté ici. L'idéal : " + idealOf(dish) + ".", need);
-                c.append(...others(choices(lists[i], r.w.id), w => { picks[i] = w.id; show(); }));
-                out.push(c);
+                out.push(block(i, lists[i], r, x => reasonOf(x, dish), stage, i, rank));
             });
         }
+        out.push(...recap(served));
         out.push(el("p", "muted", "Accords calculés d'après des usages courants, et apogée estimée par appellation quand ta fiche PLOC ne l'indique pas. Ton goût reste le meilleur juge." + (unknownStyle ? " " + plural(unknownStyle, "vin sans couleur dans PLOC a été laissé", "vins sans couleur dans PLOC ont été laissés") + " de côté." : "")));
         $("results").replaceChildren(...out);
+    }
+
+    // ---- Récapitulatif ----
+
+    function clock(minutes) {
+        if (minutes === -Infinity) return "La veille";
+        const m = ((minutes % 1440) + 1440) % 1440;
+        return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    }
+    function recap(served) {
+        const { guests, start, from } = last, lines = new Map();
+        for (const x of served) { const l = lines.get(x.w.id) || { w: x.w, qty: 0, stages: [] }; l.qty += x.qty; if (!l.stages.includes(STAGES[x.stage])) l.stages.push(STAGES[x.stage]); lines.set(x.w.id, l); }
+        const rows = [...lines.values()], bottles = rows.reduce((n, l) => n + l.qty, 0), total = rows.reduce((n, l) => n + l.qty * l.w.price, 0), blind = rows.filter(l => !l.w.price).length;
+        const said = ["Vins du repas, " + plural(guests, "convive", "convives"), ""], bill = el("table", "bill"), body = el("tbody");
+        for (const l of rows) {
+            const tr = el("tr"), th = el("th", "", l.qty + " × " + title(l.w)), short = l.w.bottles < l.qty;
+            th.scope = "row";
+            th.append(el("small", "", (last.one ? "Tout le repas" : l.stages.join(", ")) + (l.w.price ? ", " + euros(l.w.price) + " la bouteille" : "")));
+            if (short) { const s = el("small", "careful", "Tu n'en as que " + l.w.bottles + " en stock"); th.append(s); }
+            const price = l.w.price ? euros(l.qty * l.w.price) : "prix inconnu";
+            tr.append(th, el("td", "", price)); body.append(tr);
+            said.push("- " + l.qty + " × " + title(l.w) + " (" + (last.one ? "tout le repas" : l.stages.join(", ").toLowerCase()) + ") : " + price);
+        }
+        const sum = el("tr"), name = el("th", "", "Total, " + plural(bottles, "bouteille", "bouteilles"));
+        name.scope = "row";
+        if (blind) name.append(el("small", "careful", plural(blind, "vin sans prix n'est pas compté", "vins sans prix ne sont pas comptés")));
+        sum.append(name, el("td", "", (blind ? "au moins " : "") + euros(total))); body.append(sum); bill.append(body);
+        said.push("Total : " + (blind ? "au moins " : "") + euros(total) + " pour " + plural(bottles, "bouteille", "bouteilles"), "", "Préparation");
+
+        const plan = el("ol", "plan");
+        for (const s of schedule(served, start, from)) {
+            const li = el("li", s.serve ? "serve" : ""), text = el("span"), time = clock(s.time), what = s.serve ? "Servir" + (last.one ? "" : " (" + STAGES[s.stage].toLowerCase() + ")") : s.action;
+            text.append(el("b", "", what), el("small", "", (s.qty > 1 ? s.qty + " × " : "") + title(s.w)));
+            li.append(el("time", "", time), text); plan.append(li);
+            said.push(time + " : " + what + ", " + (s.qty > 1 ? s.qty + " × " : "") + title(s.w));
+        }
+        const c1 = el("div", "card"), c2 = el("div", "card"), perHead = total && guests > 1 ? "Soit environ " + euros(total / guests) + " par convive. Valeurs d'après PLOC." : "Valeurs d'après PLOC.";
+        c1.append(bill, el("p", "muted", perHead)); c1.lastChild.style.margin = "8px 0 0";
+        c2.append(plan, el("p", "muted", "Heures indicatives, pour un réfrigérateur à 5 °C et une pièce à 20 °C.")); c2.lastChild.style.margin = "8px 0 0";
+        const share = button("Partager le récapitulatif", async () => {
+            const text = said.join("\n");
+            try {
+                if (inPloc && sdk.ui.shareText) await sdk.ui.shareText(text);
+                else if (navigator.share) await navigator.share({ text });
+                else { await navigator.clipboard.writeText(text); share.textContent = "Récapitulatif copié"; }
+            } catch (e) { if (e.name !== "AbortError") share.textContent = "Le partage n'a pas fonctionné"; }
+        });
+        share.style.width = "100%"; share.style.marginBottom = "16px";
+        return [el("h2", "", "Récapitulatif"), c1, el("h2", "", "Préparation et service"), c2, share];
     }
 
     // ---- Démo, hors de PLOC ----
@@ -1150,7 +1294,7 @@
         return [make("Château Fictif", "Rouge", "Pauillac", "Bordeaux", y - 14, 48, 3, "#7a1f35"), make("Château Trop Jeune", "Rouge", "Pauillac", "Bordeaux", y - 2, 42, 6, "#7a1f35"), make("Domaine des Cigales", "Rouge", "Bandol", "Provence", y - 9, 26, 4, "#7a1f35"),
             make("Clos Imaginaire", "Blanc", "Meursault", "Bourgogne", y - 6, 62, 2, "#e3c766"), make("Mas Inventé", "Blanc", "Sancerre", "Loire", y - 3, 19, 5, "#e3c766"), make("Champagne Exemple", "Effervescent", "Champagne", "Champagne", y - 7, 38, 3, "#9dc2c7"),
             make("Les Granits d'Essai", "Rouge", "Morgon", "Beaujolais", y - 5, 15, 4, "#7a1f35"), make("Coteaux Rêvés", "Blanc", "Coteaux du Layon", "Loire", y - 11, 18, 2, "#e3c766"), make("Vieux Maquis", "Rouge", "Banyuls", "Roussillon", y - 8, 20, 1, "#7a1f35"),
-            make("Domaine Factice", "Blanc", "Alsace", "Alsace", y - 4, 14, 3, "#e3c766"), make("Rosé d'Essai", "Rosé", "Tavel", "Vallée du Rhône", y - 1, 12, 6, "#e59a93"), make("Vieille Piquette", "Rouge", "Beaujolais", "Beaujolais", y - 15, 9, 2, "#7a1f35")];
+            make("Domaine Factice", "Blanc", "Alsace", "Alsace", y - 4, 14, 3, "#e3c766"), make("Rosé d'Essai", "Rosé", "Tavel", "Vallée du Rhône", y - 1, 12, 6, "#e59a93"), make("Vieux Pauillac Rêvé", "Rouge", "Pauillac", "Bordeaux", y - 33, 70, 2, "#7a1f35"), make("Vieille Piquette", "Rouge", "Beaujolais", "Beaujolais", y - 15, 9, 2, "#7a1f35")];
     }
 
     // ---- Départ ----
@@ -1163,9 +1307,10 @@
         $("budgets").replaceChildren(...BUDGETS.map(b => button(b[0], () => { $("min").value = b[1]; $("max").value = b[2]; drawBudget(); })));
         for (const id of ["min", "max"]) $(id).addEventListener("input", drawBudget);
         for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => { mode = b.dataset.mode; for (const x of document.querySelectorAll("[data-mode]")) x.setAttribute("aria-pressed", String(x === b)); });
+        for (const b of document.querySelectorAll("[data-past]")) b.addEventListener("click", () => { past = b.dataset.past; for (const x of document.querySelectorAll("[data-past]")) x.setAttribute("aria-pressed", String(x === b)); });
         $("addCourse").addEventListener("click", () => {
             const next = ["entree", "plat", "fromage", "dessert", "apero"].find(s => !courses.some(c => c.stage === s)) || "plat";
-            courses.push({ stage: next, text: "", forced: "" });
+            courses.push({ stage: next, text: "", chosen: null });
             courses.sort((a, b) => Object.keys(STAGES).indexOf(a.stage) - Object.keys(STAGES).indexOf(b.stage));
             drawCourses();
         });
