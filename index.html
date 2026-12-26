@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.5.0">
+<meta name="ploc:version" content="0.6.0">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
@@ -122,7 +122,6 @@
     </section>
 
     <p class="muted" id="version" style="margin-top:24px"></p>
-    <div class="row"><button type="button" id="update" hidden>Installer la nouvelle version</button></div>
 
     <dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
 
@@ -660,9 +659,10 @@
         $("gaps").replaceChildren(...nodes);
 
         const work = changes(t);
-        $("apply").disabled = state.done || t.todo > 0 || t.unknown.length > 0 || !(work.locs.length || work.wines.length);
+        $("apply").disabled = !tested || state.done || t.todo > 0 || t.unknown.length > 0 || !(work.locs.length || work.wines.length);
         $("applyHelp").textContent = state.done ? "PLOC a été corrigé." : t.todo ? "Correction possible quand tout est contrôlé : il reste " + plural(t.todo, "emplacement.", "emplacements.")
-            : t.unknown.length ? "Identifie d'abord les bouteilles inconnues." : $("apply").disabled ? "Rien à corriger dans PLOC." : tested ? "" : "Fais d'abord le test sur une bouteille, puis une sauvegarde.";
+            : t.unknown.length ? "Identifie d'abord les bouteilles inconnues." : $("apply").disabled ? "Rien à corriger dans PLOC." : "";
+        if (!tested && !state.done) $("applyHelp").textContent = "La correction est bloquée tant que « Tester sur une bouteille » n'est pas réussi sur ta cave. " + $("applyHelp").textContent.replace("Rien à corriger dans PLOC.", "");
     }
 
     function tab(gaps) {
@@ -743,6 +743,7 @@
         unlock: async () => { try { if (!demo) await sdk.ploud?.unlock?.(); } catch (e) { /* optional */ } }
     };
     const COMMENT = "Inventaire de cave";
+    const TESTED = 2;                                       // raise it when the way of writing changes: the test is asked again
 
     const contents = rack => Object.fromEntries(slotsOf(rack).map(s => [keyOf(s), s.wineId]));
     const same = (a, b) => { const keys = new Set([...Object.keys(a), ...Object.keys(b)]); return [...keys].every(k => k in a && k in b && a[k] === b[k]); };
@@ -891,13 +892,12 @@
 
     async function apply() {
         const t = gapTable(), work = changes(t);
-        if (state.done || t.todo || t.unknown.length) return;
+        if (!tested || state.done || t.todo || t.unknown.length) return;
         const cells = work.locs.reduce((n, l) => n + Object.values(l.slots).filter(s => s.status === OTHER).length, 0);
         const gap = id => (t.counted[id] || 0) - (state.snap[id] || 0);
         const plus = work.wines.reduce((n, id) => n + Math.max(0, gap(id)), 0), minus = work.wines.reduce((n, id) => n + Math.max(0, -gap(id)), 0);
         if (!await ask("Corriger PLOC ?\n\n" + plural(cells, "emplacement mis à jour", "emplacements mis à jour") + "\n"
-            + plural(minus, "bouteille sortie du stock", "bouteilles sorties du stock") + "\n" + plural(plus, "bouteille ajoutée au stock", "bouteilles ajoutées au stock")
-            + (tested ? "" : "\n\nAttention : le test sur une bouteille n'a pas été réussi."), "Corriger")) return;
+            + plural(minus, "bouteille sortie du stock", "bouteilles sorties du stock") + "\n" + plural(plus, "bouteille ajoutée au stock", "bouteilles ajoutées au stock"), "Corriger")) return;
         await locked(async () => {
             notice("Vérification de la cave…");
             const moved = await resync();
@@ -989,7 +989,7 @@
             if (!demo) $("steps").append(el("li", "muted", "Détail technique : mode " + (card.inventoryMode ?? "absent") + ", stock " + stock + ", historique +" + sum("purchases") + " −" + sum("consumptions") + " (" + history.length + ")"));
         });
         tested = good;
-        await queue(() => store.set("test", good));
+        await queue(() => store.set("test", good ? TESTED : false));
         notice(good ? (demo ? "Démo : dans PLOC, le test se fait sur une vraie bouteille." : "Test réussi : PLOC enregistre bien les corrections.") : "Le test a échoué. Ne lance pas la correction, et envoie une capture du résultat.");
         await loadCellar();
         render();
@@ -1051,25 +1051,40 @@
         if (demo) return notice("Démo : dans PLOC, ce bouton ouvre le casier de l'application.");
         await sdk.ui.openRack({ id: state.locs[current].id });
     }));
-    $("update").addEventListener("click", () => location.reload());
     $("csv").addEventListener("click", () => run(exportCsv));
     $("apply").addEventListener("click", () => run(apply));
     for (const b of document.querySelectorAll(".test")) b.addEventListener("click", () => run(test));
     for (const b of document.querySelectorAll(".backup")) b.addEventListener("click", () => run(backup));
     $("end").addEventListener("click", () => run(end));
 
-    /** Phones keep the old page for a while: reads the online one, which also refreshes the copy used by the next load. */
-    async function checkVersion() {
-        const mine = document.querySelector('meta[name="ploc:version"]').content;
-        $("version").textContent = "Version " + mine;
-        if (demo) return;
+    /**
+     * PLOC can keep an old copy of this page: reads the online one at each start, and runs it instead when it is newer.
+     * The address never changes. Without network, or if anything fails, the copy at hand runs.
+     */
+    async function newerPage(mine) {
+        if (demo || window.inventaireUpdated) return null;
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000);
         try {
-            const answer = await fetch(location.href, { cache: "reload" });
-            const online = answer.ok && (await answer.text()).match(/name="ploc:version" content="([\d.]+)"/)?.[1];
-            if (!online || online === mine) return;
-            $("version").textContent = "Version " + mine + ". La version " + online + " est en ligne.";
-            $("update").hidden = false;
-        } catch (e) { /* offline: nothing to propose */ }
+            const address = new URL(location.href);
+            address.hash = "";
+            address.searchParams.set("t", Date.now());
+            const answer = await fetch(address, { cache: "no-store", signal: stop.signal });
+            const page = answer.ok ? await answer.text() : "";
+            const online = page.match(/name="ploc:version" content="(\d+)\.(\d+)\.(\d+)"/)?.slice(1).map(Number);
+            if (!online || !page.trimEnd().endsWith("</html>")) return null;
+            const i = online.findIndex((n, k) => n !== mine[k]);
+            return i >= 0 && online[i] > mine[i] ? page : null;
+        } catch (e) { return null; } finally { clearTimeout(timer); }
+    }
+    async function start() {
+        const version = document.querySelector('meta[name="ploc:version"]').content;
+        $("version").textContent = "Version " + version;
+        const page = await newerPage(version.split(".").map(Number));
+        if (!page) return init();
+        window.inventaireUpdated = true;                    // once per opening
+        document.open();
+        document.write(page);                               // our own page, from the address already open
+        document.close();
     }
 
     /**
@@ -1109,9 +1124,8 @@
     }
 
     async function init() {
-        checkVersion();
         await loadCellar();                                 // first read alone: PLOC asks for the permission once
-        tested = await store.get("test") === true;
+        tested = demo || await store.get("test") === TESTED;
         await restore();
         if (demo) notice("Démo avec une cave fictive. Ouvre cette page depuis PLOC pour contrôler la tienne.");
         if (state) {
@@ -1123,7 +1137,7 @@
         }
         render();
     }
-    init().catch(error => {
+    start().catch(error => {
         if (error.code === "PERMISSION_DENIED") return sdk.ui.closeWindow();
         $("summary").textContent = "Une erreur est survenue : " + error.message;
     });
