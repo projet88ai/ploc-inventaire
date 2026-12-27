@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.13.0">
+<meta name="ploc:version" content="0.13.1">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
@@ -764,7 +764,11 @@
                 r.style.marginTop = "10px";
                 return twin.replaceChildren(r);
             }
-            wrong.textContent = ""; go.disabled = true; go.textContent = "Création…";
+            wrong.textContent = ""; twin.replaceChildren();
+            const summary = [full + (when ? " " + when : ""), format ? (format.cl ? size(format.cl) : format.name) : "", color ? repair(color.name) : "", place ? repair(place.name) : ""].filter(Boolean).join(", ");
+            const newMaker = fields.owner.value.trim() && !maker ? "\n\nLe producteur « " + fields.owner.value.trim() + " » sera ajouté aussi." : "";
+            if (!await ask("Créer cette fiche dans PLOC ?\n\n" + summary + newMaker, "Créer")) return;
+            go.disabled = true; go.textContent = "Création…";
             try {
                 const id = await createWine({ title, when: Number(when) || null, format, color, place, maker, makerName: fields.owner.value.trim(), base });
                 await loadCellar();
