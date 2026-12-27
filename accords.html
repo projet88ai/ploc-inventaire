@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="food-pairing">
 <meta name="description" content="Dis ce que tu cuisines : la mini-app choisit dans ta cave le vin de chaque plat, à son apogée, dans ton budget, en soignant l'enchaînement du menu.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.7.1">
+<meta name="ploc:version" content="0.7.2">
 <meta name="ploc:category" content="tasting">
 <meta name="ploc:permissions" content="read">
 <title>Accords de ma cave</title>
@@ -1223,8 +1223,11 @@
             try {
                 for (const o of (await sdk.cellar.order.getAll()).toArray()) {
                     if (!(o.purchases > 0) || !o.wineId) continue;
-                    const time = o.date ? o.date.getTime() : 0, known = bought.get(o.wineId) || { time: -1, price: 0 };
-                    if (time >= known.time) bought.set(o.wineId, { time, price: o.unitPrice > 0 && (!o.currency || /^(eur|€)$/i.test(o.currency)) ? o.unitPrice : known.price });
+                    // L'ordre de lecture n'est pas garanti : la date du dernier achat et celle du dernier prix en euros se suivent à part.
+                    const time = o.date ? o.date.getTime() : 0, known = bought.get(o.wineId) || { time: 0, price: 0, priced: -1 };
+                    known.time = Math.max(known.time, time);
+                    if (o.unitPrice > 0 && (!o.currency || /^(eur|€)$/i.test(o.currency)) && time >= known.priced) { known.price = o.unitPrice; known.priced = time; }
+                    bought.set(o.wineId, known);
                 }
             } catch (e) { /* facultatif : sert au prix et à l'âge des vins sans millésime */ }
             try {
