@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="puzzle">
 <meta name="description" content="Tes vins sur la carte du monde, du pays à l'appellation : zoom libre, filtres par producteur, cépage ou millésime, et fiches sans lieu à compléter.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.4.0">
+<meta name="ploc:version" content="0.5.0">
 <meta name="ploc:category" content="discovery">
 <meta name="ploc:permissions" content="read">
 <title>Carte de mes vins</title>
@@ -52,6 +52,11 @@
     .zone { stroke: var(--zone); stroke-width: 1; stroke-opacity: .55; stroke-linejoin: round; fill: var(--zone); fill-opacity: .3; vector-effect: non-scaling-stroke; }
     .zone.mine { fill-opacity: .5; stroke-opacity: .9; }
     @media (prefers-color-scheme: dark) { .zone { fill-opacity: .2; stroke-opacity: .4; } .zone.mine { fill-opacity: .38; stroke-opacity: .7; } }
+    #legend { margin: -4px 0 14px; } #legendTitle { margin: 0 0 6px; font-size: .92rem; font-weight: 700; }
+    .keys { display: flex; gap: 6px; margin: 0 -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; } .keys::-webkit-scrollbar { display: none; }
+    .keys button { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 22px; background: var(--card); font-size: .92rem; }
+    .keys i { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--zone); position: relative; overflow: hidden; } .keys i::before { content: ""; position: absolute; inset: 0; background: var(--zone); opacity: .35; } .keys .mine i::before { opacity: .65; } .keys .mine { font-weight: 700; }
+    .chips i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
     text.vineyard { font-weight: 500; font-style: italic; font-size: 11px; fill: var(--muted); stroke-width: 2.5px; }
     .river { fill: none; stroke: var(--main); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: .6; vector-effect: non-scaling-stroke; }
     text { font: 600 12px -apple-system, system-ui, Arial, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--card); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
@@ -101,6 +106,7 @@
     <div id="filters" hidden><div class="fields" id="fields"></div><p style="font-weight:600;font-size:.92rem">Placer les vins selon</p><div class="by" style="margin-top:4px" role="group" aria-label="Placer les vins selon"><button type="button" id="byPlace" aria-pressed="true">L'appellation</button><button type="button" id="byMaker" aria-pressed="false">Le producteur</button></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
     <div class="chips" id="chips" role="group" aria-label="Couleur du vin"></div>
     <div class="map" id="map" hidden><svg id="svg" role="group" aria-label="Carte de tes vins"></svg><button type="button" id="all" hidden>Tout voir</button><div class="zoom"><button type="button" id="in" aria-label="Zoomer">+</button><button type="button" id="out" aria-label="Dézoomer">−</button></div></div>
+    <div id="legend" hidden><p id="legendTitle">Vignobles à l'écran</p><div class="keys" id="keys" role="group" aria-labelledby="legendTitle"></div></div>
     <div id="list"></div>
     <dialog id="ask" aria-labelledby="who"><h2 id="who"></h2><label for="town">Dans quelle commune est ce producteur ?</label><input id="town" type="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Cassis, Bédoin…"><div id="towns"></div><p class="muted" id="townNote"></p><button type="button" id="forget">Oublier mon choix</button><button type="button" id="askNo">Annuler</button></dialog>
     <p class="muted" id="version" style="margin-top:28px"></p>
@@ -3273,7 +3279,7 @@
             const tint = TINTS.find(t => !used.has(t)) || TINTS[near.size % TINTS.length], node = draw("path", { class: "zone", d: rings.map(l => path(l, true)).join("") });
             near.set(b, tint);
             node.style.setProperty("--zone", tint);
-            zones.set(name, { node, at: COUNTRIES.flatMap(c => c.regions).find(x => x.name === name)?.at });
+            zones.set(name, { node, tint, boxes: rings.map(l => { const [x0, y0, x1, y1] = box([l]); return [px(x0), py(y1), px(x1), py(y0)]; }), corners: b, at: COUNTRIES.flatMap(c => c.regions).find(x => x.name === name)?.at });
             return node;
         });
     }
@@ -3531,16 +3537,34 @@
         const found = matching("family");
         $("chips").replaceChildren(...[["", "Tous"], ...FAMILIES.map(f => [f[0], f[0]])].filter(([key]) => !key || key === family || found.some(w => w.family === key)).map(([key, title]) => {
             const b = el("button", "", title);
+            if (key) { const dot = el("i"); dot.style.background = colorOf(key); b.prepend(dot); }
             b.type = "button"; b.setAttribute("aria-pressed", String(family === key));
             b.addEventListener("click", () => { family = key; refresh(); });
             return b;
         }));
+    }
+    /** La légende : les vignobles visibles, les tiens d'abord. Un appui y emmène. */
+    function drawLegend(level) {
+        const x0 = view.x - WIDE / 2 / view.k, x1 = view.x + WIDE / 2 / view.k, y0 = view.y - HIGH / 2 / view.k, y1 = view.y + HIGH / 2 / view.k;
+        const mine = new Set(shown().map(w => w.spot?.region?.name)), found = level ? [...zones].filter(([, z]) => z.boxes.some(b => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0)) : [];
+        found.sort((a, b) => mine.has(b[0]) - mine.has(a[0]));
+        $("legend").hidden = !found.length;
+        $("keys").replaceChildren(...found.map(([name, z]) => {
+            const b = el("button", mine.has(name) ? "mine" : ""), [a, c, d, e] = z.corners;
+            b.type = "button"; b.style.setProperty("--zone", z.tint);
+            b.append(el("i"), el("span", "", name));
+            b.setAttribute("aria-label", name + (mine.has(name) ? ", tu y as des vins" : "") + ", aller sur la carte");
+            b.addEventListener("click", () => fly(frame([[a, c], [d, e]], 16)));
+            return b;
+        }));
+        $("keys").scrollLeft = 0;
     }
     /** Sous la carte : ce qu'elle montre en ce moment, puis les fiches sans lieu. */
     function show() {
         const all = shown(), found = all.filter(w => w.spot), lost = all.filter(w => !w.spot), out = [], level = levelOf(view.k), whole = home();
         const seen = groups(level).filter(g => Math.abs(px(g.at[0]) - view.x) * view.k < WIDE / 2 && Math.abs(py(g.at[1]) - view.y) * view.k < HIGH / 2);
         $("all").hidden = Math.abs(whole.k / view.k - 1) < .02 && Math.hypot(whole.x - view.x, whole.y - view.y) * view.k < 3;
+        drawLegend(level);
         if (level === 2) for (const g of seen) out.push(heading(g.name, g.wines, g.key), wineList(g.wines));
         else if (seen.length) {
             const ul = el("ul", "regions");
