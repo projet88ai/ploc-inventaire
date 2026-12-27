@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="ploc:name" content="Compléter mes fiches">
+<meta name="ploc:icon" content="label">
+<meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
+<meta name="author" content="projet88ai">
+<meta name="ploc:version" content="0.1.0">
+<meta name="ploc:category" content="organization">
+<meta name="ploc:permissions" content="write">
+<title>Compléter mes fiches</title>
+<style>
+    :root { color-scheme: light dark; --bg: #eef6fa; --card: #fff; --field: #e8f2f7; --text: #112e3d; --muted: #4f6b7a; --accent: #0a6688; --main: #5bc6ea; --on: #0b2a38; --line: #d7e6ee; --ok: #1c6b4f; --warn: #8a5200; --serif: ui-serif, "New York", Georgia, serif; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0f1f29; --card: #18303d; --field: #23404f; --text: #ecf6fa; --muted: #a5bfcc; --accent: #7dd3f0; --line: #2c4a5a; --ok: #8fd6b4; --warn: #f0bd74; } }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { background: var(--bg); }
+    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+    h1 { margin: 0; font-size: 1.75rem; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; }
+    h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.2; margin: 0 0 10px; }
+    p { margin: 0 0 12px; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); font-size: .92rem; }
+    .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+    button, input, select { font: inherit; min-height: 44px; border: 0; border-radius: 12px; padding: 8px 12px; background: var(--field); color: var(--text); }
+    input:not([type=checkbox]), select { width: 100%; min-width: 0; }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    button { cursor: pointer; font-weight: 500; }
+    button:active { transform: scale(.98); }
+    button.main { background: var(--main); color: var(--on); font-weight: 700; }
+    button:disabled { opacity: .45; }
+    :is(button, input, select, a):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    input[type=checkbox] { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; accent-color: var(--accent); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; } .row > button { flex: 1 1 auto; }
+
+    .top { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .top p { margin: 0; text-align: right; font-size: .95rem; line-height: 1.3; color: var(--muted); }
+    .level { height: 10px; border-radius: 5px; background: var(--card); overflow: hidden; margin-bottom: 16px; }
+    .level i { display: block; height: 100%; background: var(--main); border-radius: 5px; transition: width .5s; }
+    #notice { background: var(--card); border-left: 5px solid var(--main); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+
+    .pick { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+    .pick b { display: block; } .pick span { flex: 1; min-width: 0; }
+    #bulkGo { width: 100%; margin-top: 8px; }
+    .chips { display: flex; gap: 6px; margin: 0 -16px 10px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; } .chips::-webkit-scrollbar { display: none; }
+    .chips button { flex: none; border-radius: 22px; background: var(--card); font-size: .92rem; }
+    .chips button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; }
+    #find { background: var(--card); margin-bottom: 10px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    .wines { background: var(--card); border-radius: 16px; overflow: hidden; }
+    .wines li + li { border-top: 1px solid var(--line); }
+    .wines button { position: relative; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; padding: 10px 14px 10px 22px; border-radius: 0; background: transparent; text-align: left; font-weight: 400; }
+    .wines button::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 9px; background: var(--robe, var(--line)); }
+    .wines div { min-width: 0; } .wines small { display: block; color: var(--muted); font-size: .9rem; }
+    .wines em { flex: none; font-style: normal; color: var(--muted); font-size: .92rem; font-variant-numeric: tabular-nums; }
+    .name { font-family: var(--serif); font-size: 1.08rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+    #more { width: 100%; margin-top: 10px; background: var(--card); }
+
+    #sheet { padding-bottom: 84px; }
+    .title { display: flex; gap: 14px; align-items: center; margin: 12px 0 14px; } .title > div { min-width: 0; }
+    .title .name { font-size: 1.45rem; margin-bottom: 4px; }
+    .photo { flex: none; width: 84px; height: 112px; padding: 0; border-radius: 14px; overflow: hidden; background: var(--card); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .line { display: grid; grid-template-columns: 24px 1fr; gap: 4px 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+    .line:first-of-type { border-top: 0; padding-top: 0; } .line:last-child { padding-bottom: 0; }
+    .line > input[type=checkbox] { grid-row: 1; margin-top: 1px; }
+    .line header { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; } .line > :not(input[type=checkbox]) { grid-column: 2; }
+    .sure { flex: none; font-size: .88rem; font-weight: 600; } .c0 { color: var(--ok); } .c1 { color: var(--accent); } .c2 { color: var(--warn); } .c3 { color: var(--muted); }
+    .line .why { font-size: .92rem; color: var(--muted); margin: 0; overflow-wrap: anywhere; } .why s { color: var(--text); }
+    .span { display: flex; align-items: center; gap: 8px; }
+    .either { display: flex; gap: 6px; flex-wrap: wrap; } .either button { flex: 1 1 40%; font-size: .92rem; }
+    .bar { position: fixed; inset: auto 0 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+    .bar .row { max-width: 608px; margin: 0 auto; flex-wrap: nowrap; } .bar .main { flex: 2 1 auto; } .bar button:not(.main) { background: var(--card); }
+    dialog { border: 0; border-radius: 22px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); } dialog::backdrop { background: rgb(6 20 28 / .6); }
+    #dlgText { white-space: pre-line; }
+    #big { padding: 0; background: transparent; } #big img { display: block; max-width: calc(100vw - 32px); max-height: 80vh; border-radius: 16px; } #big button { width: 100%; margin-top: 10px; }
+</style>
+</head>
+<body>
+    <div id="notice" role="status" hidden></div>
+    <main id="home">
+        <div class="top"><h1 id="score">Mes fiches</h1><p id="summary">Lecture de la cave…</p></div>
+        <div class="level" aria-hidden="true"><i id="level" style="width:0"></i></div>
+        <section class="card" id="bulk" hidden>
+            <h2>Compléter d'un coup</h2>
+            <p class="muted">Seules les cases vides et les erreurs repérées changent. Ce qui est à vérifier se règle fiche par fiche.</p>
+            <div id="kinds"></div>
+            <button type="button" class="main" id="bulkGo"></button>
+        </section>
+        <button type="button" id="undo" hidden style="width:100%;margin-bottom:12px"></button>
+        <input type="search" id="find" placeholder="Chercher une fiche" aria-label="Chercher une fiche" autocomplete="off">
+        <div class="chips" id="chips"></div>
+        <ul class="wines" id="wines"></ul>
+        <button type="button" id="more" hidden>Voir plus de fiches</button>
+        <p class="muted" style="margin-top:18px">Les propositions viennent des domaines, de guides et de marchands, de tes autres fiches, ou de repères généraux par appellation. L'étiquette a toujours raison. <span id="version"></span></p>
+    </main>
+    <main id="sheet" hidden></main>
+    <dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
+    <dialog id="big"><img alt="Photo de l'étiquette"><button type="button">Fermer</button></dialog>
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const el = (tag, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    const demo = typeof sdk === "undefined" || sdk.isMock;
+    const plural = (n, one, many) => n + "\u00a0" + (n > 1 ? many : one);
+    const fold = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe").replace(/[^a-z0-9%]+/g, " ").trim();
+
+    /** Checked facts, by wine: [name, vintage, color, [[field, value now, value to write, certainty, why, source]]]. */
+    const BASE = [["Amedee","","Blanc",[["vintage","","2022",0,"« Viognier » est un cépage, l’année était dans Cuvée",""],["grapes","","Viognier",0,"« Viognier » est un cépage, l’année était dans Cuvée",""],["region","Méditérannée","Provence",1,"« Viognier » est un cépage, l’année était dans Cuvée",""],["appellation","Viognier","Méditerranée",1,"« Viognier » est un cépage, l’année était dans Cuvée",""],["format","","Bouteille",1,"« Viognier » est un cépage, l’année était dans Cuvée",""],["cuvee","2022","",0,"« Viognier » est un cépage, l’année était dans Cuvée",""]]],["Bazantay Sauvignon","2020","Blanc",[["grapes","","Sauvignon Blanc",0,"« Sauvignon » est un cépage, pas une appellation",""],["appellation","Sauvignon","Val de Loire",1,"« Sauvignon » est un cépage, pas une appellation",""]]],["Caladoc","2020","Rosé",[["grapes","","Caladoc",0,"Boutique du domaine","https://www.mousset-clos-saint-michel.com/the-shop/?lang=en"]]],["Chardonnay","2020","Blanc",[["grapes","","Chardonnay",0,"« Chardonnay » est un cépage, pas une appellation",""],["appellation","Chardonnay","Val de Loire",1,"« Chardonnay » est un cépage, pas une appellation",""]]],["Château Cos Labory","2019","Rouge",[["degree","","13,5",0,"Decanter et Nicolas, pour ce millésime","https://www.decanter.com/wine-reviews/france/bordeaux/chateau-cos-labory-st-estephe-5eme-cru-classe-2019-39620"],["price","","32",1,"Prix chez Nicolas, pour ce millésime","https://nicolas.com/en/WINES/CHATEAU-COS-LABORY/p/486927.html"]]],["Château La Vieille Bergerie Quercus","2017","Rouge",[["grapes","Cabernet Sauvignon","Merlot, Cabernet Sauvignon, Cabernet Franc",2,"Delectable le décrit à base de merlot : à lire sur l’étiquette","https://delectable.com/wine/chateau-la-vieille-bergerie/quercus-pecharmant-merlot-blend"]]],["Château Pujols Grande Cuvée","2015","Rouge",[["cuvee","2015","",0,"La cuvée répète le millésime",""]]],["Château Soucherie","2009","Blanc",[["owner","","Château Soucherie",0,"Fiche en ligne du millésime 2007 de la même cuvée","https://www.firstleaf.com/a/wine-directory/product/vendanges-a-la-main"],["appellation","","Coteaux du Layon",1,"Fiche en ligne du millésime 2007 de la même cuvée","https://www.firstleaf.com/a/wine-directory/product/vendanges-a-la-main"],["grapes","","Chenin Blanc",1,"Fiche en ligne du millésime 2007 de la même cuvée","https://www.firstleaf.com/a/wine-directory/product/vendanges-a-la-main"],["color","Blanc","Liquoreux",1,"Fiche en ligne du millésime 2007 de la même cuvée","https://www.firstleaf.com/a/wine-directory/product/vendanges-a-la-main"]]],["Château de Respide","2019","Rouge",[["degree","","13",1,"Vivino, cuvée Classic, tous millésimes","https://www.vivino.com/en/chateau-de-respide-classic-graves-rouge/w/6345295"],["service","","16",1,"Guide Hachette : 16 à 17 °C (millésime 2015)","https://www.hachette-vins.com/guide-vins/les-vins/ch-de-respide-classic-2015-2018/201824159/"]]],["Clos Guenet","2014","Rouge",[["grapes","","Cabernet Franc, Cabernet Sauvignon",1,"Cépages de l’appellation Anjou Villages Brissac",""]]],["Clos Saint Michel","2016","Blanc",[["region","","Vallée du Rhône",0,"Seul blanc du domaine vendu sous ce nom : le Châteauneuf",""],["appellation","","Châteauneuf-du-Pape",1,"Seul blanc du domaine vendu sous ce nom : le Châteauneuf",""],["grapes","","30% Clairette, 30% Grenache, 20% Bourboulenc, 20% Roussanne",1,"Seul blanc du domaine vendu sous ce nom : le Châteauneuf",""]]],["Clos Saint Michel","2016","Rouge",[["region","","Vallée du Rhône",0,"Seul rouge du domaine vendu sous ce nom : le Châteauneuf Tradition",""],["appellation","","Châteauneuf-du-Pape",1,"Seul rouge du domaine vendu sous ce nom : le Châteauneuf Tradition",""],["grapes","","40% Grenache, 30% Mourvèdre, 30% Syrah",1,"Seul rouge du domaine vendu sous ce nom : le Châteauneuf Tradition",""],["cuvee","","Tradition",1,"Seul rouge du domaine vendu sous ce nom : le Châteauneuf Tradition",""],["apogee","","2021/2031",1,"Le domaine : mature à 5 ans, garde de 10 ans et plus","https://www.mousset-clos-saint-michel.com/produit/aoc-chateauneuf-du-pape-mousset-clos-saint-michel-tradition-rouge-2017/"]]],["Clos Saint Michel Châteauneuf-du-Pape Cuvée Réservée","2013","Rouge",[["degree","","14,5",0,"Deux cavistes, pour ce millésime","https://www.winedirect.co.uk/wine/clos-saint-michel-chateauneuf-du-pape-rouge-cuvee-reservee-2013"],["apogee","","2018/2033",1,"Le domaine annonce 12 à 20 ans de garde","https://www.mousset-clos-saint-michel.com/categorie-produit/rouges/?product_view=list"]]],["Clos Saint Michel Châteauneuf-du-Pape Cuvée Réservée","2018","Rouge",[["degree","","14,5",1,"Vivino, tous millésimes de la cuvée","https://www.vivino.com/fr/le-clos-saint-michel-domaine-guy-mousset-cuvee-reservee-chateauneuf-du-pape/w/17255"],["apogee","","2023/2038",1,"Le domaine annonce 12 à 20 ans de garde","https://www.mousset-clos-saint-michel.com/categorie-produit/rouges/?product_view=list"]]],["Clos Saint Michel Châteauneuf-du-Pape Tradition","2012","Rouge",[["apogee","","2017/2027",1,"Le domaine : mature à 5 ans, garde de 10 ans et plus","https://www.mousset-clos-saint-michel.com/produit/aoc-chateauneuf-du-pape-mousset-clos-saint-michel-tradition-rouge-2017/"]]],["Clos Saint Michel Châteauneuf-du-Pape Tradition","2017","Rouge",[["apogee","","2022/2032",1,"Le domaine : mature à 5 ans, garde de 10 ans et plus","https://www.mousset-clos-saint-michel.com/produit/aoc-chateauneuf-du-pape-mousset-clos-saint-michel-tradition-rouge-2017/"]]],["Clos Saint Michel Châteauneuf-du-Pape Tradition","2018","Rouge",[["apogee","","2023/2033",1,"Le domaine : mature à 5 ans, garde de 10 ans et plus","https://www.mousset-clos-saint-michel.com/produit/aoc-chateauneuf-du-pape-mousset-clos-saint-michel-tradition-rouge-2017/"]]],["Clos Saint Michel Châteauneuf-du-Pape Tradition","2020","Rouge",[["apogee","","2025/2035",1,"Le domaine : mature à 5 ans, garde de 10 ans et plus","https://www.mousset-clos-saint-michel.com/produit/aoc-chateauneuf-du-pape-mousset-clos-saint-michel-tradition-rouge-2017/"]]],["Crèment De Loire","2022","Effervescent",[["name","Crèment De Loire","Crémant de Loire",0,"Faute de frappe",""],["format","","Bouteille",1,"Faute de frappe",""]]],["Domaine Arnoux & Fils Seigneur De Lauris Gigondas","2014","Rouge",[["cuvee","Veilles vignes","Vieilles vignes",0,"Faute de frappe",""]]],["Domaine Arvieux","2014","Rouge",[["region","","Vallée du Rhône",0,"Guide Hachette : la cuvée Clémence (2012, 2016) est un Côtes du Rhône","https://www.hachette-vins.com/guide-vins/les-vins/dom-arvieux-clemence-exception-2016-2019/201926052"],["appellation","","Côtes du Rhône",1,"Guide Hachette : la cuvée Clémence (2012, 2016) est un Côtes du Rhône","https://www.hachette-vins.com/guide-vins/les-vins/dom-arvieux-clemence-exception-2016-2019/201926052"],["owner","","Nicolas Arvieux",1,"Guide Hachette : la cuvée Clémence (2012, 2016) est un Côtes du Rhône","https://www.hachette-vins.com/guide-vins/les-vins/dom-arvieux-clemence-exception-2016-2019/201926052"],["apogee","","2016/2020",1,"Guide Hachette : 2 à 6 ans de garde pour la Clémence 2016","https://www.hachette-vins.com/guide-vins/les-vins/dom-arvieux-clemence-exception-2016-2019/201926052"]]],["Domaine De Couron","2012","Rouge",[["region","","Vallée du Rhône",0,"Falstaff : Côtes du Rhône 2012 ; le domaine fait aussi du Villages et de l’Ardèche","https://www.falstaff.com/en/wines/domaine-de-couron-2012-cotes-du-rhone-aoc"],["appellation","","Côtes du Rhône",1,"Falstaff : Côtes du Rhône 2012 ; le domaine fait aussi du Villages et de l’Ardèche","https://www.falstaff.com/en/wines/domaine-de-couron-2012-cotes-du-rhone-aoc"],["owner","","Domaine de Couron",0,"Falstaff : Côtes du Rhône 2012 ; le domaine fait aussi du Villages et de l’Ardèche","https://www.falstaff.com/en/wines/domaine-de-couron-2012-cotes-du-rhone-aoc"]]],["Domaine De La Petite Ville","","Rosé",[["name","Domaine De La Petite Ville","Domaine de la Petite Vigne",1,"Domaine de Jean-Marie Brunet, à La Fosse-de-Tigné",""],["grapes","","Cabernet Franc, Cabernet Sauvignon",1,"Cépages de l’appellation Cabernet d’Anjou",""]]],["Domaine Des Deux Moulins","2004","Blanc",[["region","Pays de la Loire","Vallée de la Loire",0,"L’Aubance est un vin doux de Loire, en chenin",""],["grapes","","Chenin Blanc",0,"L’Aubance est un vin doux de Loire, en chenin",""],["color","Blanc","Liquoreux",1,"L’Aubance est un vin doux de Loire, en chenin",""]]],["Domaine Dittière","2013","Rouge",[["owner","","Dittière",0,"Le domaine fait de l’Anjou rouge et de l’Anjou Villages Brissac : lis l’étiquette","https://www.hachette-vins.com/guide-vins/producteurs/1958/earl-dittiere-pere-et-fils"],["appellation","","Anjou ou Anjou Villages Brissac",2,"Le domaine fait de l’Anjou rouge et de l’Anjou Villages Brissac : lis l’étiquette","https://www.hachette-vins.com/guide-vins/producteurs/1958/earl-dittiere-pere-et-fils"]]],["Domaine Dittière","2014","Rouge",[["region","","Vallée de la Loire",0,"Guide Hachette : Premium 2015, 100 % cabernet-sauvignon","https://www.hachette-vins.com/guide-vins/les-vins/dom-dittiere-2022-2024-1/202470562/"],["owner","","Dittière",0,"Guide Hachette : Premium 2015, 100 % cabernet-sauvignon","https://www.hachette-vins.com/guide-vins/les-vins/dom-dittiere-2022-2024-1/202470562/"],["appellation","","Anjou Villages Brissac",1,"Guide Hachette : Premium 2015, 100 % cabernet-sauvignon","https://www.hachette-vins.com/guide-vins/les-vins/dom-dittiere-2022-2024-1/202470562/"],["grapes","","Cabernet Sauvignon",1,"Guide Hachette : Premium 2015, 100 % cabernet-sauvignon","https://www.hachette-vins.com/guide-vins/les-vins/dom-dittiere-2022-2024-1/202470562/"]]],["Domaine Du Bois Saint Jean","2019","Rouge",[["grapes","","Grenache",1,"Falstaff, pour ce millésime","https://www.falstaff.com/en/wines/domaine-du-bois-de-saint-jean-2019-domaine-du-bois-de-saint-jean-chateauneuf-du-pape-aoc-rouge"]]],["Domaine Du Colombier","2015","Blanc",[["color","Blanc","Liquoreux",0,"Les Coteaux du Layon sont des vins doux",""],["grapes","","Chenin Blanc",0,"Les Coteaux du Layon sont des vins doux",""]]],["Domaine Du Petit Métris","2006","Blanc",[["region","","Vallée de la Loire",0,"Domaine situé à Saint-Aubin-de-Luigné (Guide Hachette) : cuvée lue comme « Saint-Aubin »","https://www.hachette-vins.com/guide-vins/producteurs/2202/dom-du-petit-metris"],["owner","","Domaine du Petit Métris",0,"Domaine situé à Saint-Aubin-de-Luigné (Guide Hachette) : cuvée lue comme « Saint-Aubin »","https://www.hachette-vins.com/guide-vins/producteurs/2202/dom-du-petit-metris"],["appellation","","Coteaux du Layon",1,"Domaine situé à Saint-Aubin-de-Luigné (Guide Hachette) : cuvée lue comme « Saint-Aubin »","https://www.hachette-vins.com/guide-vins/producteurs/2202/dom-du-petit-metris"],["grapes","","Chenin Blanc",1,"Domaine situé à Saint-Aubin-de-Luigné (Guide Hachette) : cuvée lue comme « Saint-Aubin »","https://www.hachette-vins.com/guide-vins/producteurs/2202/dom-du-petit-metris"],["cuvee","Saint Aubain","Saint-Aubin",1,"Domaine situé à Saint-Aubin-de-Luigné (Guide Hachette) : cuvée lue comme « Saint-Aubin »","https://www.hachette-vins.com/guide-vins/producteurs/2202/dom-du-petit-metris"],["color","Blanc","Liquoreux",1,"Domaine situé à Saint-Aubin-de-Luigné (Guide Hachette) : cuvée lue comme « Saint-Aubin »","https://www.hachette-vins.com/guide-vins/producteurs/2202/dom-du-petit-metris"]]],["Domaine Guy Mousset","2010","Rouge",[["region","","Vallée du Rhône",0,"Sous ce nom, le domaine fait surtout du Côtes du Rhône : à lire sur l’étiquette","https://www.thewineilove.com/france/rhone-valley/le-clos-saint-michel.html"],["appellation","","Côtes du Rhône",2,"Sous ce nom, le domaine fait surtout du Côtes du Rhône : à lire sur l’étiquette","https://www.thewineilove.com/france/rhone-valley/le-clos-saint-michel.html"],["grapes","","80% Grenache, 20% Syrah",1,"Boutique du domaine : Côtes du Rhône Guy Mousset","https://www.mousset-clos-saint-michel.com/categorie-produit/rouges/?product_view=list"]]],["Domaine Guy Mousset","2011","Rouge",[["region","","Vallée du Rhône",0,"Cuvée du domaine en Côtes du Rhône Villages","https://www.thewineilove.com/france/rhone-valley/le-clos-saint-michel.html"],["appellation","","Côtes du Rhône Villages",0,"Cuvée du domaine en Côtes du Rhône Villages","https://www.thewineilove.com/france/rhone-valley/le-clos-saint-michel.html"],["grapes","","60% Grenache, 40% Syrah",0,"Boutique du domaine : Les Garrigues","https://www.mousset-clos-saint-michel.com/categorie-produit/rouges/?product_view=list"]]],["Domaine La Bouissiere","2015","Rouge",[["region","","Vallée du Rhône",0,"Le domaine fait les deux : à lire sur l’étiquette",""],["appellation","","Gigondas ou Vacqueyras",2,"Le domaine fait les deux : à lire sur l’étiquette",""],["owner","","Domaine La Bouïssière",0,"Le domaine fait les deux : à lire sur l’étiquette",""]]],["Domaine La Bouissière","2015","Rouge",[["region","","Vallée du Rhône",0,"Le domaine fait les deux : à lire sur l’étiquette",""],["appellation","","Gigondas ou Vacqueyras",2,"Le domaine fait les deux : à lire sur l’étiquette",""],["owner","Faravel","Domaine La Bouïssière",0,"Le domaine fait les deux : à lire sur l’étiquette",""]]],["Domaine La Fourmone Gigondas Le Secret","2019","Rouge",[["apogee","","2023/2028",1,"Guide Hachette : 4 à 9 ans de garde pour Le Secret 2015","https://hachette-vins.com/guide-vins/les-vins/dom-la-fourmone-le-secret-2015-2018/201804660"]]],["Domaine La Fourmone Gigondas Le Secret","2020","Rouge",[["apogee","","2024/2029",1,"Guide Hachette : 4 à 9 ans de garde pour Le Secret 2015","https://hachette-vins.com/guide-vins/les-vins/dom-la-fourmone-le-secret-2015-2018/201804660"]]],["Domaine La Fourmone Vacqueyras Le Poète","2018","Rouge",[["apogee","","2023/2027",1,"Guide Hachette : 5 à 9 ans de garde pour Le Poète 2012","https://hachette-vins.com/guide-vins/les-vins/domaine-la-fourmone-le-poete-2012-2015/20152114"]]],["Domaine La Fourmone Vacqueyras Le Poète","2020","Rouge",[["apogee","","2025/2029",1,"Guide Hachette : 5 à 9 ans de garde pour Le Poète 2012","https://hachette-vins.com/guide-vins/les-vins/domaine-la-fourmone-le-poete-2012-2015/20152114"]]],["Domaine La Soumade Rasteau","2018","Rouge",[["apogee","","2023/2028",1,"Guide Hachette : 5 à 10 ans de garde pour le 2015","https://www.hachette-vins.com/guide-vins/les-vins/dom-de-la-soumade-2015-2018/201833374"]]],["Domaine Les Grandes Vignes","2010","Blanc",[["region","","Vallée de la Loire",0,"Viniou (2010) et Guide Hachette : Le Malabé est un Bonnezeaux","https://www.hachette-vins.com/guide-vins/les-vins/dom-les-grande-vignes-le-malabe-2013-2016/201611916/"],["appellation","","Bonnezeaux",0,"Viniou (2010) et Guide Hachette : Le Malabé est un Bonnezeaux","https://www.hachette-vins.com/guide-vins/les-vins/dom-les-grande-vignes-le-malabe-2013-2016/201611916/"],["grapes","","Chenin Blanc",0,"Viniou (2010) et Guide Hachette : Le Malabé est un Bonnezeaux","https://www.hachette-vins.com/guide-vins/les-vins/dom-les-grande-vignes-le-malabe-2013-2016/201611916/"],["color","Blanc","Liquoreux",1,"Viniou (2010) et Guide Hachette : Le Malabé est un Bonnezeaux","https://www.hachette-vins.com/guide-vins/les-vins/dom-les-grande-vignes-le-malabe-2013-2016/201611916/"]]],["Domaine Michel Poinard Crozes-Hermitage Les Saviaux","2019","Rouge",[["grapes","","Syrah",1,"Cépage principal des Crozes-Hermitage rouges",""]]],["Domaine Pierre Usseglio & Fils Châteauneuf-du-Pape","2014","Rouge",[["apogee","","2016/2024",1,"Guide Hachette : 2 à 10 ans de garde pour le 2015","https://www.hachette-vins.com/guide-vins/les-vins/dom-pierre-usseglio-et-fils-2015-2018/201833859/"]]],["Domaine de la Fourmone Vacqueyras Les Ceps D'or","2011","Rouge",[["apogee","","2016/2021",1,"Guide Hachette : 5 à 10 ans de garde pour Les Ceps d’Or 2016","https://hachette-vins.com/guide-vins/les-vins/dom-la-fourmone-les-ceps-dor-2016-2020/202022010"]]],["Domaine de la Fourmone Vacqueyras Les Ceps D'or","2012","Rouge",[["apogee","","2017/2022",1,"Guide Hachette : 5 à 10 ans de garde pour Les Ceps d’Or 2016","https://hachette-vins.com/guide-vins/les-vins/dom-la-fourmone-les-ceps-dor-2016-2020/202022010"]]],["Domaine du Château de Meursault Volnay Premier Cru Clos des Chênes","2010","Rouge",[["degree","","13,5",0,"iDealwine, pour ce millésime","https://www.idealwine.com/en/buy-a-wine/B2125605-5764-2-bottles-Volnay-1er-Cru-Clos-des-Chenes-Chateau-de-Meursault-2010-Red"]]],["Domaine émile Chupin","2006","Blanc",[["region","","Vallée de la Loire",0,"Même cuvée en 2013 : Coteaux du Layon",""],["owner","","Domaine Emile CHUPIN",0,"Même cuvée en 2013 : Coteaux du Layon",""],["appellation","","Coteaux du Layon",1,"Même cuvée en 2013 : Coteaux du Layon",""],["grapes","","Chenin Blanc",1,"Même cuvée en 2013 : Coteaux du Layon",""],["color","Blanc","Liquoreux",1,"Même cuvée en 2013 : Coteaux du Layon",""]]],["Gaec Denechaud","2017","Rouge",[["region","","Vallée de la Loire",0,"Producteur installé à Rochefort-sur-Loire",""],["owner","","Gaec Denechaud",0,"Producteur installé à Rochefort-sur-Loire",""],["appellation","","Anjou",2,"Producteur installé à Rochefort-sur-Loire",""]]],["Gaec Denechaud Goutte D'or Cuvée Prestige","2014","Liquoreux",[["region","Vin de France","Vallée de la Loire",0,"Producteur installé à Rochefort-sur-Loire. « Goutte d’or » est un nom de cuvée, « Vin de France » n’est pas une région",""],["appellation","Goutte d'or","Vin de France",1,"Producteur installé à Rochefort-sur-Loire. « Goutte d’or » est un nom de cuvée, « Vin de France » n’est pas une région",""],["cuvee","","Goutte d’Or Prestige",1,"Producteur installé à Rochefort-sur-Loire. « Goutte d’or » est un nom de cuvée, « Vin de France » n’est pas une région",""]]],["Joseph Perrier","2005","Effervescent",[["owner","","Joseph Perrier",0,"Déduit du nom de la fiche",""]]],["Kressmann Grande Réserve","2016","Rouge",[["cuvee","2016","",0,"La cuvée répète le millésime",""]]],["La Fond Du Loup","2015","Rouge",[["name","La Fond Du Loup","La Font du Loup",0,"Domaine de Courthézon connu pour ses Châteauneuf-du-Pape","https://www.falstaff.com/en/wineries/chateau-de-la-font-du-loup"],["region","","Vallée du Rhône",0,"Domaine de Courthézon connu pour ses Châteauneuf-du-Pape","https://www.falstaff.com/en/wineries/chateau-de-la-font-du-loup"],["appellation","","Châteauneuf-du-Pape",1,"Domaine de Courthézon connu pour ses Châteauneuf-du-Pape","https://www.falstaff.com/en/wineries/chateau-de-la-font-du-loup"],["owner","","Château de la Font du Loup",0,"Domaine de Courthézon connu pour ses Châteauneuf-du-Pape","https://www.falstaff.com/en/wineries/chateau-de-la-font-du-loup"]]],["Le Vieux Donjon Châteauneuf-du-Pape","2018","Rouge",[["degree","","15",1,"Yapp et Viniou, pour ce millésime (14,5 selon un troisième site)","https://www.yapp.co.uk/chateauneuf-du-pape-le-vieux-donjon-rouge-2017"],["apogee","","2025/2035",0,"Vinous, pour ce millésime","https://vinous.com/wines/le-vieux-donjon-chateauneuf-du-pape/2018"],["price","","59",1,"Prix chez un caviste, pour ce millésime","https://en.lespassionnesduvin.com/chateauneuf-du-pape-2018-rouge-le-vieux-donjon-rhone.html"]]],["Les Demoiselles De La Fond Du Loup","2015","Rouge",[["name","Les Demoiselles De La Fond Du Loup","Les Demoiselles de la Font du Loup",0,"Jancis Robinson : Châteauneuf-du-Pape, 80 % grenache et 20 % syrah (2012)","https://www.jancisrobinson.com/tastings/101333"],["region","","Vallée du Rhône",0,"Jancis Robinson : Châteauneuf-du-Pape, 80 % grenache et 20 % syrah (2012)","https://www.jancisrobinson.com/tastings/101333"],["appellation","","Châteauneuf-du-Pape",0,"Jancis Robinson : Châteauneuf-du-Pape, 80 % grenache et 20 % syrah (2012)","https://www.jancisrobinson.com/tastings/101333"],["grapes","","80% Grenache, 20% Syrah",1,"Jancis Robinson : Châteauneuf-du-Pape, 80 % grenache et 20 % syrah (2012)","https://www.jancisrobinson.com/tastings/101333"],["owner","","Château de la Font du Loup",0,"Jancis Robinson : Châteauneuf-du-Pape, 80 % grenache et 20 % syrah (2012)","https://www.jancisrobinson.com/tastings/101333"]]],["Les Rémones","2018","Rouge",[["grapes","","Cabernet Franc, Cabernet Sauvignon",1,"Cépages de l’appellation Anjou Villages",""]]],["Louis Bianchetti","2021","Blanc",[["grapes","","Vermentino",1,"Cépage des Ajaccio blancs",""]]],["L’Apostrophe","2020","Blanc",[["cuvee","2019","",1,"« Viognier » est un cépage. La cuvée « 2019 » contredit le millésime 2020",""],["region","Méditérannée","Provence",0,"L’IGP Méditerranée est rangée en Provence dans PLOC","https://www.hachette-vins.com/guide-vins/les-vins/dom-des-peyre-lapostrophe-2018-2020/202046099"],["appellation","Viognier","Méditerranée",0,"Guide Hachette : IGP Méditerranée","https://www.hachette-vins.com/guide-vins/les-vins/dom-des-peyre-lapostrophe-2018-2020/202046099"],["grapes","","Viognier, Sauvignon Blanc",1,"Guide Hachette : assemblage des millésimes 2019 et 2022 (viognier seul en 2016)","https://www.hachette-vins.com/guide-vins/les-vins/dom-des-peyre-lapostrophe-2018-2020/202046099"]]],["Maranges","2013","Rouge",[["region","","Bourgogne",0,"Maranges est une appellation de Bourgogne",""],["appellation","","Maranges",0,"Maranges est une appellation de Bourgogne",""],["grapes","","Pinot Noir",0,"Maranges est une appellation de Bourgogne",""]]],["Plan De Dieu","2019","Rouge",[["region","","Vallée du Rhône",0,"Plan de Dieu est un nom géographique des Côtes du Rhône Villages",""],["appellation","","Côtes du Rhône Villages",0,"Plan de Dieu est un nom géographique des Côtes du Rhône Villages",""],["cuvee","","Plan de Dieu",1,"Plan de Dieu est un nom géographique des Côtes du Rhône Villages",""]]],["Roaix","2017","Rouge",[["apogee","","2020/2023",1,"Guide Hachette : 3 à 6 ans de garde pour le Roaix 2014","https://www.hachette-vins.com/guide-vins/les-vins/les-vignerons-de-roaix-seguret-roaix-2014-2016/201612627"]]],["Robert et Marcel Rosé De Loire Clin D’Oeil","2019","Rosé",[["cuvee","2019","",0,"La cuvée répète le millésime",""]]],["Réserves Des Armoiries","2011","Rouge",[["cuvee","Veilles vignes","Vieilles vignes",0,"Faute de frappe",""]]],["Réserves Des Armoiries","2012","Rouge",[["grapes","Greanache noir, Carignan, Mourvèdre, Syrah, Cinsault","Grenache noir, Carignan, Mourvèdre, Syrah, Cinsault",0,"Faute de frappe",""],["grapes","","Grenache, Carignan, Syrah, Mourvèdre, Cinsault",1,"Assemblage habituel de la cuvée",""],["degree","","14",0,"Natalie MacLean, pour ce millésime","https://www.nataliemaclean.com/wine-reviews/reserve-des-armoiries-demazet-2012/223741"]]],["Réserves Des Armoiries","2014","Rouge",[["grapes","Greanache noir, Carignan, Mourvèdre, Syrah, Cinsault","Grenache noir, Carignan, Mourvèdre, Syrah, Cinsault",0,"Faute de frappe",""],["grapes","","Grenache, Carignan, Syrah, Mourvèdre, Cinsault",1,"Assemblage habituel de la cuvée",""],["degree","","14",1,"14 % sur les millésimes voisins (2012, 2015, 2016)","https://www.nataliemaclean.com/wineries/info/demazet/34106"]]],["Sweet Lolita","2011","Blanc",[["grapes","","Chenin Blanc",0,"Les Coteaux de l’Aubance sont un chenin moelleux",""],["color","Blanc","Liquoreux",1,"Les Coteaux de l’Aubance sont un chenin moelleux",""]]],["Tendance Viognier","","Blanc",[["vintage","","2020",0,"« Viognier » est un cépage, l’année était dans Cuvée.",""],["grapes","","Viognier",0,"« Viognier » est un cépage, l’année était dans Cuvée.",""],["format","","Bouteille",1,"« Viognier » est un cépage, l’année était dans Cuvée.",""],["cuvee","2020","",0,"« Viognier » est un cépage, l’année était dans Cuvée.",""],["appellation","Viognier","Principauté-d'Orange",0,"Boutique du domaine : IGP Principauté d’Orange, pour ce millésime","https://www.mousset-clos-saint-michel.com/the-shop/?lang=en"]]],["Tendance Viognier","2019","Blanc",[["grapes","","Viognier",0,"Déduit du nom de la fiche",""]]],["Vieilles Vignes","","Rouge",[["vintage","","2019",0,"L’année était dans Cuvée",""],["cuvee","2019","Vieilles Vignes",0,"L’année était dans Cuvée",""],["format","","Bouteille",1,"L’année était dans Cuvée",""]]],["Ôpré De Juliette","2021","Blanc",[["cuvee","2021","",0,"La cuvée répète le millésime",""]]]];
+    /** General marks: years after the vintage between which these wines are usually at their best. */
+    const KEEP = {"effervescent":{"Champagne":[5,15],"Crémant de Loire":[1,4]},"blanc":{"Châteauneuf-du-Pape":[2,10],"Chablis":[2,7],"Petit Chablis":[1,3],"Savennières":[4,15],"Saumur":[2,7],"Crozes-Hermitage":[2,6],"Vacqueyras":[1,4],"Côtes du Rhône":[1,3],"Ajaccio":[1,4],"Alpilles":[1,5],"Méditerranée":[1,3],"Val de Loire":[1,3],"Collines Rhodaniennes":[1,3],"Principauté-d'Orange":[1,3],"Sancerre":[1,5],"Condrieu":[1,5],"Meursault":[3,10],"Ventoux":[1,3],"Luberon":[1,3],"Cassis":[1,5]},"liquoreux":{"Coteaux du Layon":[3,20],"Bonnezeaux":[4,25],"Coteaux de l'Aubance":[3,20],"Muscat de Beaumes-de-Venise":[1,8],"Ardèche":[1,6]},"rose":{"*":[1,2],"Cabernet d'Anjou":[1,3]},"rouge":{"Hermitage":[8,25],"Cornas":[5,18],"Saint-Joseph":[3,8],"Crozes-Hermitage":[2,7],"Châteauneuf-du-Pape":[5,15],"Gigondas":[4,12],"Vacqueyras":[3,9],"Cairanne":[2,8],"Rasteau":[3,10],"Beaumes de Venise":[2,8],"Côtes du Rhône Villages":[2,6],"Côtes du Rhône":[1,5],"Margaux":[8,25],"Saint-Estèphe":[8,25],"Haut-Médoc":[4,12],"Listrac-Médoc":[4,12],"Graves":[3,10],"Bordeaux":[2,6],"Pécharmant":[3,8],"Gaillac":[2,6],"Volnay":[5,15],"Nuits-Saint-Georges":[5,15],"Maranges":[3,10],"Bourgogne":[2,6],"Anjou Villages Brissac":[3,10],"Anjou Villages":[2,7],"Saumur":[2,6],"Saumur-Champigny":[2,7],"Luberon":[2,6],"Alpilles":[2,7],"Bouches-du-Rhône":[2,6],"Languedoc":[2,6],"La Clape":[2,7],"Terrasses du Larzac":[3,10],"Ajaccio":[2,7],"Arbois":[2,8],"Saint-Émilion Grand Cru":[5,15],"Saint-Émilion":[3,10],"Pomerol":[5,18],"Pauillac":[8,25],"Pessac-Léognan":[5,18],"Médoc":[3,9],"Côte Rôtie":[5,18],"Chinon":[2,8],"Bourgueil":[2,8],"Morgon":[2,8],"Pommard":[5,15],"Bandol":[5,15],"Madiran":[4,12],"Cahors":[4,12],"Ventoux":[2,5],"Lirac":[3,8],"Vinsobres":[3,8],"Corse":[2,6]}};
+    const ONLY = { "cornas": "Syrah", "hermitage": "Syrah", "cote rotie": "Syrah", "saint joseph": "Syrah", "condrieu": "Viognier", "chablis": "Chardonnay", "petit chablis": "Chardonnay", "savennieres": "Chenin Blanc", "bonnezeaux": "Chenin Blanc", "coteaux du layon": "Chenin Blanc", "coteaux de l aubance": "Chenin Blanc", "vouvray": "Chenin Blanc", "volnay": "Pinot Noir", "pommard": "Pinot Noir", "gevrey chambertin": "Pinot Noir", "morgon": "Gamay", "fleurie": "Gamay", "bourgueil": "Cabernet Franc", "saumur champigny": "Cabernet Franc", "moulin a vent": "Gamay" };
+    const COOL = { rouge: 16, blanc: 11, rose: 10, effervescent: 9, liquoreux: 9 };
+    const FIELDS = [["name", "Nom"], ["vintage", "Millésime"], ["color", "Couleur"], ["owner", "Producteur"], ["region", "Région"], ["appellation", "Appellation"], ["cuvee", "Cuvée"], ["format", "Contenance"], ["grapes", "Cépages"], ["degree", "Degré d'alcool"], ["price", "Estimation"], ["apogee", "Apogée"], ["service", "Température de service"]];
+    const TITLE = Object.fromEntries(FIELDS), WANTED = FIELDS.map(f => f[0]).filter(k => k !== "name" && k !== "cuvee");
+    const SURE = ["Sûr", "Probable", "À vérifier", "Repère"];
+    const NUMBER = { vintage: 1, degree: 1, price: 1 };
+
+    const CODES = [["macintosh", [0xC2, 0xC3, 0xC4, 0xC5, 0xE2]], ["windows-1252", [0xC2, 0xC3, 0xC5, 0xE2]]].map(([name, leads]) => {
+        const bytes = new Map();
+        for (let b = 128; b < 256; b++) bytes.set(new TextDecoder(name).decode(new Uint8Array([b])), b);
+        return { bytes, leads };
+    });
+    function repair(value) {
+        if (typeof value !== "string" || !/[^\x00-\x7f]/.test(value)) return value;
+        let text = value;
+        for (const { bytes, leads } of CODES) {
+            const chars = [...text];
+            let out = "";
+            for (let i = 0; i < chars.length; i++) {
+                const lead = bytes.get(chars[i]), size = !leads.includes(lead) ? 0 : lead === 0xE2 ? 3 : 2;
+                const run = chars.slice(i, i + size).map(c => bytes.get(c));
+                if (size && run.length === size && run.slice(1).every(b => b >= 0x80 && b <= 0xBF)) {
+                    try { out += new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(run)); i += size - 1; continue; } catch (e) { /* not a damaged letter */ }
+                }
+                out += chars[i];
+            }
+            text = out;
+        }
+        return text;
+    }
+
+
+    let wines = [], lists = {}, now = null, filter = "todo", shown = 40, busy = false, saved = false, last = [];
+
+    // ---- Reading ---------------------------------------------------------------------------------------------------
+
+    const KINDS = { color: "color", owner: "owner", region: "region", appellation: "appellation", format: "bottleFormat" };
+    const comma = n => n ? String(Math.round(n * 100) / 100).replace(".", ",") : "";
+    const span = p => !p || !(p.from || p.to) ? "" : !p.to || p.from === p.to ? String(p.from || p.to) : (p.from || p.to) + "/" + p.to;
+    const byId = (kind, id) => id && lists[kind]?.find(m => m.id === id) || null;
+    /** The fields of a sheet, all as texts, as they are shown and compared. */
+    function values(w) {
+        const v = { name: repair(w.name || ""), vintage: w.vintage ? String(w.vintage) : "", cuvee: repair(w.cuvee || ""), grapes: repair(w.grapes || ""), degree: comma(w.degree), price: comma(w.estimatePrice), apogee: span(w.apogee), service: span(w.service) };
+        for (const [field, kind] of Object.entries(KINDS)) v[field] = repair(byId(kind, w[kind + "Id"])?.name || "");
+        return v;
+    }
+    const card = w => ({ id: w.id, bottles: w.bottles || 0, v: values(w), hex: byId("color", w.colorId)?.hex || "" });
+
+    async function load() {
+        // The first read alone: PLOC asks for the permission once.
+        const all = demo ? DEMO.wines : (await sdk.cellar.wine.getAll()).toArray();
+        await loadLists();
+        wines = all.map(card);
+        think();
+    }
+    async function loadLists() {
+        if (demo) { lists = DEMO.lists; return; }
+        for (const kind of ["color", "owner", "region", "appellation", "bottleFormat"]) lists[kind] = (await sdk.cellar[kind].getAll()).toArray().filter(m => m.name);
+    }
+
+    // ---- Proposals -------------------------------------------------------------------------------------------------
+
+    const known = new Map();
+    for (const [name, vintage, color, list] of BASE) for (const n of new Set([name, ...list.filter(f => f[0] === "name").map(f => f[2])])) known.set(fold(n) + "|" + vintage, [...(known.get(fold(n) + "|" + vintage) || []), { color, list }]);
+    const sameText = (a, b) => fold(a) === fold(b);
+    const middle = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+    /** Reads every sheet, then finds for each what is empty and what could go there. */
+    function think() {
+        const cool = {}, kin = new Map();
+        for (const w of wines) {
+            const t = parseFloat(w.v.service), c = fold(w.v.color);
+            if (t > 3 && t < 20) for (const k of [c + "|" + fold(w.v.appellation)]) (cool[k] ||= []).push(t);
+            const k = fold(w.v.name) + "|" + c;
+            kin.set(k, [...(kin.get(k) || []), w]);
+        }
+        for (const w of wines) {
+            const v = w.v, p = w.p = {}, put = (field, to, sure, why, url = "") => { if (!p[field] && to !== v[field]) p[field] = { to, sure, why, url }; };
+            // 1. Checked facts. The value now must be the expected one: never over something else.
+            const colors = known.get(fold(v.name) + "|" + v.vintage) || [];
+            for (const fact of colors) {
+                const goal = fact.list.find(f => f[0] === "color")?.[2];
+                if (!sameText(fact.color, v.color) && !(goal && sameText(goal, v.color))) continue;
+                for (const [field, from, to, sure, why, url] of fact.list) if (field === "name" ? v.name === from : v[field] === from || from && sameText(v[field], from)) put(field, to, sure, why, url);
+            }
+            // 2. A vintage written in the cuvée.
+            if (/^(19|20)\d\d$/.test(v.cuvee)) {
+                if (!v.vintage) { put("vintage", v.cuvee, 0, "L'année était rangée dans la cuvée"); put("cuvee", "", 0, "L'année passe dans le millésime"); }
+                else if (v.vintage === v.cuvee) put("cuvee", "", 0, "La cuvée répète le millésime");
+            }
+            const next = field => p[field] && p[field].sure < 2 ? p[field].to : v[field];
+            const c = fold(next("color")), a = fold(next("appellation")), year = Number(next("vintage")) || 0;
+            const family = (kin.get(fold(v.name) + "|" + fold(v.color)) || []).filter(o => o !== w && (!v.owner || o.v.owner === v.owner)).sort((x, y) => Math.abs(x.v.vintage - year) - Math.abs(y.v.vintage - year));
+            // 3. The same wine in another vintage.
+            const twin = family.find(o => o.v.grapes);
+            if (!v.grapes && twin && v.appellation && twin.v.appellation === v.appellation) put("grapes", twin.v.grapes, 1, "Ta fiche du même vin" + (twin.v.vintage ? ", " + twin.v.vintage : ""));
+            const priced = family.find(o => o.v.price && o.v.format === v.format && o.v.appellation === v.appellation);
+            if (!v.price && priced && v.appellation) put("price", priced.v.price, 1, "Ta fiche du même vin" + (priced.v.vintage ? ", " + priced.v.vintage : ""));
+            if (!v.grapes && ONLY[a] && (c !== "blanc" || !["hermitage", "saint joseph"].includes(a))) put("grapes", ONLY[a], 1, "Cépage de l'appellation");
+            // 4. General marks.
+            if (!v.service && COOL[c] && (a || c === "effervescent")) {
+                const mine = cool[c + "|" + a];
+                put("service", String(Math.round(mine ? middle(mine) : COOL[c])), 3, mine ? "Température de tes autres vins de cette appellation" : "Usage courant pour cette couleur");
+            }
+            if (!v.apogee && year) {
+                const marks = KEEP[c] || {}, mark = Object.entries(marks).find(([k]) => k !== "*" && fold(k) === a)?.[1] || marks["*"];
+                if (mark) put("apogee", (year + mark[0]) + "/" + (year + mark[1]), 3, "Garde habituelle pour cette appellation, pas l'avis du domaine");
+            }
+            const sparkling = c === "effervescent" && !v.vintage;
+            w.need = WANTED.filter(k => !(sparkling && (k === "vintage" || k === "apogee")));
+            w.empty = w.need.filter(k => !v[k]);
+        }
+    }
+
+    // ---- Writing ---------------------------------------------------------------------------------------------------
+
+    const digits = s => Number(String(s).replace(",", ".").replace(/[^\d.]/g, "")) || 0;
+    /** Checks one value typed or proposed. Returns the clean text, or throws a sentence to show. */
+    function clean(field, text) {
+        const t = String(text).trim().replace(/\s+/g, " ");
+        if (!t) return "";
+        const n = digits(t), wrong = why => { throw new Error(TITLE[field] + " : " + why); };
+        if (field === "vintage") return n >= 1900 && n <= new Date().getFullYear() + 1 && Number.isInteger(n) ? String(n) : wrong("écris une année, par exemple 2019");
+        if (field === "degree") return n >= 5 && n <= 25 ? comma(n) : wrong("écris un degré entre 5 et 25");
+        if (field === "price") return n > 0 ? comma(n) : wrong("écris un prix");
+        if (field === "apogee" || field === "service") {
+            const [a, b = a] = t.split("/").map(digits), [low, high] = field === "apogee" ? [1900, 2150] : [2, 25];
+            if (!(a >= low && a <= high && b >= low && b <= high)) wrong(field === "apogee" ? "écris deux années" : "écris une température entre 2 et 25 °C");
+            if (b < a) wrong("la fin est avant le début");
+            return span({ from: a, to: b });
+        }
+        return t;
+    }
+    const period = text => { const [a, b = a] = text ? text.split("/").map(digits) : [null, null]; return new Period(a ? { from: a, to: b } : {}); };
+    const pickByName = (kind, name, test = () => true) => lists[kind].find(m => repair(m.name) === name && test(m)) || lists[kind].find(m => sameText(repair(m.name), name) && test(m));
+
+    /** Puts one value in the sheet. Regions, appellations and producers that PLOC does not have yet are created. */
+    async function set(w, field, text, all = []) {
+        if (field === "name" || field === "cuvee" || field === "grapes") w[field] = text;
+        else if (field === "vintage") w.vintage = digits(text);
+        else if (field === "degree") w.degree = digits(text);
+        else if (field === "price") w.estimatePrice = digits(text);
+        else if (field === "apogee" || field === "service") w[field] = period(text);
+        else if (!text) w[KINDS[field]] = null;
+        else if (field === "color" || field === "format") {
+            const found = pickByName(KINDS[field], text);
+            if (!found) throw new Error(TITLE[field] + " : « " + text + " » n'existe pas dans PLOC");
+            w[KINDS[field]] = found.id;
+        } else if (field === "owner") {
+            let found = pickByName("owner", text);
+            if (!found) { found = new Owner({ name: text }); await found.save(); if (!found.id) throw new Error("PLOC n'a pas créé le producteur « " + text + " »"); lists.owner.push(found); }
+            w.owner = found.id;
+        } else if (field === "region") {
+            let found = pickByName("region", text);
+            if (!found) {
+                const land = w.countryId || (await sdk.cellar.country.getAll()).toArray().find(c => fold(c.name) === "france")?.id;
+                found = new Region({ name: text }); found.country = land || null;
+                await found.save(); if (!found.id) throw new Error("PLOC n'a pas créé la région « " + text + " »"); lists.region.push(found);
+            }
+            const place = byId("appellation", w.appellationId);
+            w.region = found.id;
+            if (found.countryId) w.country = found.countryId;
+            if (place && place.regionId !== found.id && all.includes("appellation")) w.appellation = null;
+            else if (place && place.regionId !== found.id) await set(w, "appellation", repair(place.name));      // the same appellation, in its new region
+        } else if (field === "appellation") {
+            let found = pickByName("appellation", text, m => m.regionId === w.regionId) || (w.regionId ? null : pickByName("appellation", text));
+            if (!found) {
+                const region = byId("region", w.regionId);
+                if (!region) throw new Error("Appellation : choisis d'abord la région");
+                found = new Appellation({ name: text }); found.region = region.id;
+                await found.save(); if (!found.id) throw new Error("PLOC n'a pas créé l'appellation « " + text + " »"); lists.appellation.push(found);
+            }
+            w.appellation = found.id;
+            const region = byId("region", found.regionId);
+            if (region) { w.region = region.id; if (region.countryId) w.country = region.countryId; }
+        }
+    }
+    const ORDER = ["name", "vintage", "color", "owner", "region", "appellation", "cuvee", "format", "grapes", "degree", "price", "apogee", "service"];
+    const RAW = ["name", "vintage", "cuvee", "grapes", "degree", "estimatePrice", "apogee", "service", "colorId", "ownerId", "countryId", "regionId", "appellationId", "bottleFormatId"];
+    const raw = w => JSON.parse(JSON.stringify(Object.fromEntries(RAW.map(k => [k, w[k] ?? null]))));
+    const others = w => JSON.stringify(["bottles", "note", "comments", "reference", "tags", "classificationId", "inventoryMode", "isFavorite"].map(k => w[k] || null));
+    function putBack(w, old) {
+        for (const k of ["name", "cuvee", "grapes"]) w[k] = old[k] ?? "";
+        for (const k of ["vintage", "degree", "estimatePrice"]) w[k] = old[k] ?? 0;
+        for (const k of ["apogee", "service"]) w[k] = new Period({ from: old[k]?.from ?? undefined, to: old[k]?.to ?? undefined });
+        for (const k of ["color", "owner", "country", "region", "appellation", "bottleFormat"]) w[k] = old[k + "Id"];
+    }
+
+    /**
+     * Writes some values in one sheet, then reads it again. Leaves alone what changed in PLOC since the last read,
+     * and puts the old sheet back when PLOC did not keep exactly what was asked.
+     */
+    async function write(id, wanted, expected) {
+        const done = ORDER.filter(f => f in wanted);
+        if (demo) { const d = DEMO.wines.find(x => x.id === id), old = { ...d }; DEMO.set(d, wanted); return { id, old, count: done.length }; }
+        const w = await sdk.cellar.wine.get(id);
+        if (!w) throw new Error("cette fiche n'existe plus");
+        const before = values(w), old = raw(w), rest = others(w), goal = done.filter(f => before[f] === expected[f]);
+        if (!goal.length) return { id, old: null, count: 0 };
+        for (const f of goal) await set(w, f, wanted[f], goal);
+        const target = values(w);
+        let reason = "";
+        try { await w.save(); } catch (e) { reason = " (" + e.message + ")"; }
+        const back = await sdk.cellar.wine.get(id), after = values(back);
+        const bad = Object.keys(target).filter(f => after[f] !== target[f]);
+        if (!bad.length && others(back) === rest) return { id, old, count: goal.length };
+        let restored = false;
+        try { putBack(back, old); await back.save(); const end = await sdk.cellar.wine.get(id); restored = JSON.stringify(values(end)) === JSON.stringify(before) && others(end) === rest; } catch (e) { /* said just below */ }
+        throw new Error("PLOC n'a pas gardé " + (bad.map(f => TITLE[f].toLowerCase()).join(", ") || "le reste de la fiche") + reason + ". " + (restored ? "La fiche a été remise comme avant" : "Vérifie cette fiche dans PLOC"));
+    }
+
+    /** Runs a list of [id, wanted, expected] with a backup before the first one. Returns what was done. */
+    async function writeAll(jobs, progress) {
+        const kept = [], problems = [];
+        let count = 0;
+        if (!demo && !saved) {
+            say("Sauvegarde de la cave…");
+            let file = null;
+            try { file = await sdk.backup.createBackupFile(); } catch (e) { /* asked just below */ }
+            if (!file && !await ask("La sauvegarde de la cave a échoué. Continuer quand même ?", "Continuer sans sauvegarde")) return null;
+            saved = true;
+        }
+        try { if (!demo) await sdk.ploud?.lock?.(); } catch (e) { /* optional */ }
+        try {
+            for (const [n, [id, wanted, expected]] of jobs.entries()) {
+                if (progress) say("Fiche " + (n + 1) + " sur " + jobs.length + "…");
+                try { const r = await write(id, wanted, expected); if (r.count) { kept.push(r); count += r.count; } }
+                catch (e) {
+                    problems.push((wines.find(w => w.id === id)?.v.name || "Fiche") + " : " + e.message);
+                    if (e.code === "PERMISSION_DENIED" || problems.length > 2) break;       // something is wrong: no need to insist
+                }
+            }
+        } finally { try { if (!demo) await sdk.ploud?.unlock?.(); } catch (e) { /* optional */ } }
+        if (kept.length) last = kept;
+        return { count, sheets: kept.length, problems };
+    }
+    async function refresh(ids) {
+        for (const id of ids) {
+            const fresh = demo ? DEMO.wines.find(x => x.id === id) : await sdk.cellar.wine.get(id), i = wines.findIndex(w => w.id === id);
+            if (fresh && i >= 0) wines[i] = card(fresh);
+        }
+        think();
+    }
+
+    // ---- Screen ----------------------------------------------------------------------------------------------------
+
+    function say(text) { $("notice").textContent = text; $("notice").hidden = !text; }
+    function ask(message, okLabel) {
+        if (!demo) return sdk.dialog.confirm({ message, okLabel, cancelLabel: "Annuler" });
+        $("dlgText").textContent = message; $("dlgYes").textContent = okLabel; $("dlg").showModal();
+        return new Promise(resolve => {
+            const close = v => { $("dlg").oncancel = null; $("dlg").close(); resolve(v); };
+            $("dlgYes").onclick = () => close(true); $("dlgNo").onclick = () => close(false); $("dlg").oncancel = e => { e.preventDefault(); close(false); };
+        });
+    }
+    async function run(action) {
+        if (busy) return;
+        busy = true; $("home").inert = $("sheet").inert = true;
+        try { await action(); } catch (e) { say(e.code === "PERMISSION_DENIED" ? "PLOC n'a pas autorisé cette action." : e.message); scrollTo(0, 0); }
+        finally { busy = false; $("home").inert = $("sheet").inert = false; }
+    }
+    const button = (text, action, cls = "") => { const b = el("button", cls, text); b.type = "button"; b.onclick = action; return b; };
+
+    const stock = () => wines.filter(w => w.bottles > 0);
+    const count = w => Object.keys(w.p).length;
+    const FILTERS = {
+        todo: ["À compléter", w => w.bottles > 0 && (count(w) || w.empty.length)],
+        check: ["À vérifier", w => w.bottles > 0 && Object.values(w.p).some(p => p.sure === 2)],
+        blank: ["Sans proposition", w => w.bottles > 0 && w.empty.some(k => !w.p[k])],
+        full: ["Complètes", w => w.bottles > 0 && !w.empty.length && !count(w)],
+        gone: ["Sans stock", w => !w.bottles]
+    };
+    const chosen = { 0: true, 1: false, 3: false };
+
+    function bulkJobs() {
+        const jobs = [];
+        for (const w of stock()) {
+            const wanted = {};
+            for (const [f, p] of Object.entries(w.p)) if (chosen[p.sure]) wanted[f] = p.to;
+            // An appellation goes with its region.
+            if (wanted.appellation !== undefined && !wanted.region && !w.v.region) { if (w.p.region) wanted.region = w.p.region.to; else delete wanted.appellation; }
+            if (Object.keys(wanted).length) jobs.push([w.id, wanted, w.v]);
+        }
+        return jobs;
+    }
+    function renderHome() {
+        const all = stock(), need = all.reduce((n, w) => n + w.need.length, 0), empty = all.reduce((n, w) => n + w.empty.length, 0);
+        const rate = need ? Math.floor((need - empty) * 100 / need) : 100;
+        $("score").textContent = "Fiches à " + rate + "\u00a0%";
+        $("summary").textContent = plural(all.length, "fiche", "fiches") + " en stock, " + plural(empty, "case vide", "cases vides");
+        $("level").style.width = rate + "%";
+        const n = { 0: 0, 1: 0, 2: 0, 3: 0 };
+        for (const w of all) for (const p of Object.values(w.p)) n[p.sure]++;
+        $("bulk").hidden = !(n[0] + n[1] + n[3]);
+        const texts = { 0: ["Sûres", "Trouvées pour ce vin, ou évidentes d'après la fiche"], 1: ["Probables", "Autre millésime du même vin, ou source moins précise"], 3: ["Repères de garde et de température", "Règles générales par appellation, à affiner"] };
+        $("kinds").replaceChildren(...[0, 1, 3].filter(k => n[k]).map(k => {
+            const line = el("label", "pick"), box = el("input"), text = el("span");
+            box.type = "checkbox"; box.checked = chosen[k]; box.onchange = () => { chosen[k] = box.checked; bulkLabel(); };
+            text.append(el("b", "", texts[k][0] + " (" + n[k] + ")"), el("span", "muted", texts[k][1]));
+            line.append(box, text);
+            return line;
+        }));
+        bulkLabel();
+        $("undo").hidden = !last.length;
+        $("undo").textContent = "Annuler le dernier enregistrement (" + plural(last.length, "fiche", "fiches") + ")";
+        $("chips").replaceChildren(...Object.entries(FILTERS).map(([key, [title, test]]) => {
+            const b = button(title + " " + wines.filter(test).length, () => { filter = key; shown = 40; renderHome(); });
+            b.setAttribute("aria-pressed", filter === key);
+            return b;
+        }));
+        renderList();
+    }
+    function bulkLabel() {
+        const jobs = bulkJobs(), n = jobs.reduce((s, j) => s + Object.keys(j[1]).length, 0);
+        $("bulkGo").disabled = !n;
+        $("bulkGo").textContent = n ? "Enregistrer " + plural(n, "info", "infos") + " dans " + plural(jobs.length, "fiche", "fiches") : "Choisis ce que tu veux compléter";
+    }
+    const queue = () => {
+        const words = fold($("find").value).split(" ").filter(Boolean);
+        return wines.filter(w => words.length ? words.every(x => fold(Object.values(w.v).join(" ")).includes(x)) : FILTERS[filter][1](w))
+            .sort((a, b) => (count(b) > 0) - (count(a) > 0) || b.bottles - a.bottles || a.v.name.localeCompare(b.v.name, "fr") || a.v.vintage - b.v.vintage);
+    };
+    const full = w => w.v.name + (w.v.vintage ? " " + w.v.vintage : "");
+    function renderList() {
+        const list = queue();
+        $("wines").replaceChildren(...list.slice(0, shown).map(w => {
+            const li = el("li"), b = button("", () => open(w.id)), text = el("div"), left = w.empty.filter(k => !w.p[k]);
+            if (/^#[0-9a-f]{6}$/i.test(w.hex)) b.style.setProperty("--robe", w.hex);
+            text.append(el("div", "name", full(w)), el("small", "", [count(w) ? plural(count(w), "proposition", "propositions") : "", left.length ? "reste " + left.map(k => TITLE[k].toLowerCase()).join(", ") : ""].filter(Boolean).join(" ; ") || "Fiche complète"));
+            b.append(text, el("em", "", w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : ""));
+            li.append(b);
+            return li;
+        }));
+        if (!list.length) $("wines").append(el("li", "card muted", "Aucune fiche ici."));
+        $("more").hidden = list.length <= shown;
+    }
+
+    async function readPhoto(id) {
+        if (demo) return null;
+        const w = await sdk.cellar.wine.get(id);
+        for (const doc of [await w?.getImage(), await w?.getCoverImage()]) {
+            const data = doc && await doc.getBase64();
+            if (data) return data.startsWith("data:") ? data : "data:image/" + (data.startsWith("iVBOR") ? "png" : data.startsWith("UklG") ? "webp" : "jpeg") + ";base64," + data;
+        }
+        return null;
+    }
+    const visit = url => demo ? window.open(url, "_blank", "noopener") : sdk.ui.openUrl(url);
+
+    let trail = [];
+    function open(id) {
+        now = id;
+        const w = wines.find(x => x.id === id), v = w.v, box = $("sheet"), rows = {};
+        if ($("sheet").hidden) trail = queue().map(x => x.id);
+        $("home").hidden = true; box.hidden = false;
+        const head = el("div", "title"), about = el("div"), photo = button("", () => $("big").showModal(), "photo");
+        photo.hidden = true; photo.setAttribute("aria-label", "Agrandir la photo de l'étiquette");
+        about.append(el("div", "name", full(w)), el("div", "muted", [v.color, v.appellation || v.region, v.owner, w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : "sans stock"].filter(Boolean).join(", ")));
+        head.append(photo, about);
+        readPhoto(id).then(src => { if (!src || now !== id) return; const img = el("img"); img.src = src; img.alt = ""; photo.append(img); photo.hidden = false; $("big").querySelector("img").src = src; }).catch(() => {});
+
+        const go = button("Enregistrer", () => run(save), "main");
+        const picked = () => Object.keys(rows).filter(f => rows[f].check.checked);
+        const label = () => { const n = picked().length; go.disabled = !n; go.textContent = n ? "Enregistrer " + plural(n, "info", "infos") : "Rien de coché"; };
+
+        function line(field) {
+            const p = w.p[field], node = el("div", "line"), check = el("input"), top = el("header"), title = el("label", "", TITLE[field]);
+            check.type = "checkbox"; check.id = "k-" + field; title.htmlFor = check.id; check.onchange = label;
+            top.append(title); if (p) top.append(el("span", "sure c" + p.sure, SURE[p.sure]));
+            node.append(check, top);
+            const either = p && p.sure === 2 && p.to.includes(" ou ") ? p.to.split(" ou ") : null;
+            const start = !p || either ? "" : p.to, touch = () => { check.checked = true; label(); };
+            let read, focus;
+            if (field === "apogee") {
+                const wrap = el("div", "span"), [a, b] = [el("input"), el("input")], from = start.split("/");
+                for (const [i, n, name] of [[a, from[0], "Début"], [b, from[1] || from[0], "Fin"]]) { i.inputMode = "numeric"; i.value = n || ""; i.placeholder = name; i.setAttribute("aria-label", TITLE[field] + ", " + name.toLowerCase()); i.oninput = touch; }
+                wrap.append(a, el("span", "", "à"), b); node.append(wrap);
+                read = () => [a.value, b.value].filter(Boolean).join("/");
+            } else if (field === "color" || field === "format") {
+                const s = el("select"); s.append(new Option("Choisir", ""));
+                for (const m of lists[KINDS[field]]) s.append(new Option(repair(m.name), repair(m.name)));
+                s.value = [...s.options].find(o => sameText(o.value, start))?.value ?? ""; s.onchange = touch; s.setAttribute("aria-label", TITLE[field]); node.append(s); read = () => s.value;
+            } else {
+                const i = el("input"); i.value = start; i.oninput = touch; i.setAttribute("aria-label", TITLE[field]); i.autocomplete = "off";
+                if (NUMBER[field]) i.inputMode = "decimal";
+                i.placeholder = p && !start && !either ? "Vide" : { degree: "Lis l'étiquette", grapes: "Grenache, Syrah", service: "16 ou 10/12", price: "Prix d'une bouteille" }[field] || "À compléter";
+                if (["owner", "region", "appellation"].includes(field)) {
+                    const names = [...new Set(lists[field].map(m => repair(m.name)))].sort((a, b) => a.localeCompare(b, "fr")), data = el("datalist"); data.id = "d-" + field; data.append(...names.map(n => new Option(n))); i.setAttribute("list", data.id); node.append(data);
+                }
+                node.append(i); read = () => i.value; focus = i;
+            }
+            if (either) { const wrap = el("div", "either"); wrap.append(...either.map(t => button(t, () => { focus.value = t; touch(); }))); node.append(wrap); }
+            if (p) {
+                const why = el("p", "why");
+                if (v[field]) why.append("Aujourd'hui : ", el("s", "", v[field]), ". ");
+                why.append(p.why + ". ");
+                if (p.url) { const a = el("a", "", "Voir la source"); a.href = p.url; a.onclick = e => { e.preventDefault(); visit(p.url); }; why.append(a); }
+                node.append(why);
+                check.checked = p.sure < 2;
+            }
+            rows[field] = { check, read };
+            return node;
+        }
+        const parts = [], given = ORDER.filter(f => w.p[f]), blank = w.empty.filter(f => !w.p[f]);
+        if (given.length) { const c = el("section", "card"); c.append(...given.map(line)); parts.push(c); }
+        if (blank.length) {
+            const c = el("section", "card"); c.append(el("h2", "", "Encore vides"));
+            const text = [full(w), v.owner && !fold(v.name).includes(fold(v.owner)) ? v.owner : ""].filter(Boolean).join(" "), web = el("div", "row"), q = encodeURIComponent(text);
+            web.append(button("Vivino", () => visit("https://www.vivino.com/search/wines?q=" + q)), button("Guide Hachette", () => visit("https://www.google.com/search?q=" + encodeURIComponent(text + " site:hachette-vins.com"))), button("Tout le web", () => visit("https://www.google.com/search?q=" + encodeURIComponent(text + " cépages degré alcool"))));
+            web.style.marginBottom = "16px";
+            c.append(el("p", "muted", "Cherche ce vin, puis recopie ici ce que tu trouves."), web, ...blank.map(line)); parts.push(c);
+        }
+        if (!parts.length) parts.push(el("p", "card", "Cette fiche est complète."));
+
+        const after = () => { const i = trail.indexOf(id); return trail.slice(i + 1).find(x => { const n = wines.find(y => y.id === x); return n && (count(n) || n.empty.length); }); };
+        const next = () => { const to = after(); if (to) open(to); else home(); };
+        async function save() {
+            const wanted = {};
+            for (const f of picked()) wanted[f] = clean(f, rows[f].read());
+            for (const f of Object.keys(wanted)) { if (!wanted[f] && !(w.p[f] && w.p[f].to === "")) throw new Error(TITLE[f] + " : écris une valeur ou décoche la ligne"); if (wanted[f] === v[f]) delete wanted[f]; }
+            const list = Object.keys(wanted);
+            if (!list.length) throw new Error("Rien à changer dans cette fiche");
+            if (!await ask("Enregistrer dans PLOC ?\n\n" + full(w) + "\n" + ORDER.filter(f => f in wanted).map(f => TITLE[f] + " : " + (wanted[f] || "vide")).join("\n"), "Enregistrer")) return;
+            const r = await writeAll([[id, wanted, v]]);
+            if (!r) return say("Rien n'a été modifié.");
+            await refresh([id]);
+            if (r.problems.length) { open(id); say(r.problems[0]); return; }
+            next();
+            say(r.count < list.length ? full(w) + " : " + plural(r.count, "info enregistrée", "infos enregistrées") + ", le reste avait changé dans PLOC." : full(w) + " : fiche enregistrée.");
+        }
+        const bar = el("div", "bar"), foot = el("div", "row");
+        foot.append(button("Passer", () => { say(""); next(); })); if (given.length || blank.length) foot.append(go);
+        bar.append(foot);
+        box.replaceChildren(button("‹ Toutes les fiches", () => { say(""); home(); }), head, ...parts, bar);
+        label();
+        scrollTo(0, 0);
+    }
+    function home() { now = null; $("sheet").hidden = true; $("sheet").replaceChildren(); $("home").hidden = false; renderHome(); scrollTo(0, 0); }
+
+    $("bulkGo").onclick = () => run(async () => {
+        const jobs = bulkJobs(), n = jobs.reduce((s, j) => s + Object.keys(j[1]).length, 0);
+        if (!await ask("Enregistrer " + plural(n, "info", "infos") + " dans " + plural(jobs.length, "fiche", "fiches") + " de PLOC ?\n\nTa cave est sauvegardée avant. Le stock et les casiers ne changent pas.", "Enregistrer")) return;
+        const r = await writeAll(jobs, true);
+        if (!r) return say("Rien n'a été modifié.");
+        await refresh(jobs.map(j => j[0]));
+        renderHome(); scrollTo(0, 0);
+        say(plural(r.count, "info enregistrée", "infos enregistrées") + " dans " + plural(r.sheets, "fiche", "fiches") + "." + (r.problems.length ? " " + r.problems.join(". ") + "." : ""));
+    });
+    $("undo").onclick = () => run(async () => {
+        if (!await ask("Remettre " + plural(last.length, "fiche", "fiches") + " comme avant le dernier enregistrement ?", "Remettre comme avant")) return;
+        const ids = last.map(l => l.id), left = [];
+        for (const l of last) try {
+            if (demo) { Object.assign(DEMO.wines.find(x => x.id === l.id), l.old); continue; }
+            const w = await sdk.cellar.wine.get(l.id); putBack(w, l.old); await w.save();
+            const end = raw(await sdk.cellar.wine.get(l.id)), same = k => JSON.stringify(end[k] || null) === JSON.stringify(l.old[k] || null) || (k === "apogee" || k === "service") && span(end[k]) === span(l.old[k]);
+            if (!RAW.every(same)) left.push(l);
+        } catch (e) { left.push(l); }
+        last = left;
+        await refresh(ids); renderHome();
+        say(left.length ? plural(left.length, "fiche n'a", "fiches n'ont") + " pas pu être remise comme avant. Une sauvegarde de ta cave a été faite avant l'enregistrement." : "Tout est comme avant.");
+    });
+    $("find").oninput = () => { shown = 40; renderList(); };
+    $("more").onclick = () => { shown += 40; renderList(); };
+    $("big").querySelector("button").onclick = () => $("big").close();
+
+    // Outside PLOC: a few invented wines, to see how it works.
+    const DEMO = (() => {
+        const lists = { color: [["Rouge", "#7a1f35"], ["Blanc", "#e3c766"], ["Rosé", "#e59a93"], ["Effervescent", "#d9c27a"], ["Liquoreux", "#c98f2c"]].map(([name, hex]) => ({ id: name, name, hex })), bottleFormat: ["Bouteille", "Magnum"].map(name => ({ id: name, name })) };
+        for (const k of ["owner", "region", "appellation"]) lists[k] = { owner: ["Domaine des Cigales", "Mas Imaginaire"], region: ["Provence", "Vallée du Rhône", "Vallée de la Loire"], appellation: ["Bandol", "Gigondas", "Coteaux du Layon", "Cornas"] }[k].map(name => ({ id: name, name }));
+        const make = (id, name, vintage, bottles, more) => ({ id, name, vintage, bottles, ...more });
+        const wines = [make("a", "Domaine des Cigales", 2018, 4, { colorId: "Rouge", ownerId: "Domaine des Cigales", regionId: "Provence", appellationId: "Bandol", bottleFormatId: "Bouteille", grapes: "Mourvèdre, Grenache", degree: 14, estimatePrice: 22 }),
+            make("b", "Domaine des Cigales", 2020, 6, { colorId: "Rouge", ownerId: "Domaine des Cigales", regionId: "Provence", appellationId: "Bandol", bottleFormatId: "Bouteille" }),
+            make("c", "Clos Fictif", 0, 2, { colorId: "Rouge", regionId: "Vallée du Rhône", appellationId: "Cornas", cuvee: "2019", bottleFormatId: "Magnum" }), make("d", "Mas Imaginaire", 2016, 1, { colorId: "Liquoreux", ownerId: "Mas Imaginaire", regionId: "Vallée de la Loire", appellationId: "Coteaux du Layon", bottleFormatId: "Bouteille" })];
+        const set = (d, wanted) => { for (const [f, t] of Object.entries(wanted)) { if (KINDS[f]) { if (t && !lists[KINDS[f]].some(m => m.name === t)) lists[KINDS[f]].push({ id: t, name: t }); d[KINDS[f] + "Id"] = t || null; } else if (f === "apogee" || f === "service") { const [a, b = a] = t.split("/").map(Number); d[f] = { from: a, to: b }; } else d[{ price: "estimatePrice" }[f] || f] = NUMBER[f] ? digits(t) : t; } };
+        return { lists, wines, set };
+    })();
+
+    async function init() {
+        $("version").textContent = "Version " + document.querySelector('meta[name="ploc:version"]').content + ".";
+        try {
+            await load();
+            renderHome();
+            if (demo) say("Démo avec des vins inventés. Ouvre cette page dans PLOC pour voir tes fiches.");
+        } catch (e) {
+            if (e.code === "PERMISSION_DENIED") return sdk.ui.closeWindow();
+            say("Une erreur est survenue : " + e.message);
+        }
+    }
+    /** Looks for a newer page at the address already open, so that nobody has to install it again. */
+    async function newerPage(mine) {
+        if (demo || window.fichesUpdated) return null;
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000);
+        try {
+            const address = new URL(location.href);
+            address.hash = ""; address.searchParams.set("t", Date.now());
+            const answer = await fetch(address, { cache: "no-store", signal: stop.signal }), page = answer.ok ? await answer.text() : "";
+            const online = page.match(/name="ploc:version" content="(\d+)\.(\d+)\.(\d+)"/)?.slice(1).map(Number);
+            if (!online || !page.trimEnd().endsWith("</html>")) return null;
+            const i = online.findIndex((n, k) => n !== mine[k]);
+            return i >= 0 && online[i] > mine[i] ? page : null;
+        } catch (e) { return null; } finally { clearTimeout(timer); }
+    }
+    newerPage(document.querySelector('meta[name="ploc:version"]').content.split(".").map(Number)).then(page => {
+        if (!page) return init();
+        window.fichesUpdated = true;
+        document.open(); document.write(page); document.close();
+    });
+})();
+</script>
+</body>
+</html>
