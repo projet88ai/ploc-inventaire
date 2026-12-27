@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="label">
 <meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.1.0">
+<meta name="ploc:version" content="0.2.0">
 <meta name="ploc:category" content="organization">
 <meta name="ploc:permissions" content="write">
 <title>Compléter mes fiches</title>
@@ -56,6 +56,11 @@
     .wines div { min-width: 0; } .wines small { display: block; color: var(--muted); font-size: .9rem; }
     .wines em { flex: none; font-style: normal; color: var(--muted); font-size: .92rem; font-variant-numeric: tabular-nums; }
     .name { font-family: var(--serif); font-size: 1.08rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+    .thumb { flex: none; display: grid; place-items: center; width: 46px; height: 60px; border-radius: 10px; overflow: hidden; background: var(--field); color: var(--muted); font-size: .72rem; text-align: center; } .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .wines .thumb + div { flex: 1; }
+    #reportList { max-height: 50vh; overflow-y: auto; } #reportList button { width: 100%; text-align: left; background: transparent; padding: 10px 0; border-radius: 0; border-top: 1px solid var(--line); font-weight: 400; } #reportList b, #reportList span { display: block; overflow-wrap: anywhere; }
+    .file { flex: 1 1 100%; position: relative; display: grid; place-items: center; min-height: 48px; border-radius: 12px; background: var(--main); color: var(--on); font-weight: 700; cursor: pointer; } .file input { position: absolute; inset: 0; height: 100%; opacity: 0; } .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .try { display: block; max-width: 100%; max-height: 50vh; margin: 14px auto; border-radius: 14px; }
     #more { width: 100%; margin-top: 10px; background: var(--card); }
 
     #sheet { padding-bottom: 84px; }
@@ -88,6 +93,7 @@
             <div id="kinds"></div>
             <button type="button" class="main" id="bulkGo"></button>
         </section>
+        <section class="card" id="report" hidden><h2 id="reportTitle"></h2><ul id="reportList"></ul><div class="row" style="margin-top:12px"><button type="button" id="reportHide">Fermer</button><button type="button" id="reportCopy">Copier la liste</button></div></section>
         <button type="button" id="undo" hidden style="width:100%;margin-bottom:12px"></button>
         <input type="search" id="find" placeholder="Chercher une fiche" aria-label="Chercher une fiche" autocomplete="off">
         <div class="chips" id="chips"></div>
@@ -112,7 +118,7 @@
     const KEEP = {"effervescent":{"Champagne":[5,15],"Crémant de Loire":[1,4]},"blanc":{"Châteauneuf-du-Pape":[2,10],"Chablis":[2,7],"Petit Chablis":[1,3],"Savennières":[4,15],"Saumur":[2,7],"Crozes-Hermitage":[2,6],"Vacqueyras":[1,4],"Côtes du Rhône":[1,3],"Ajaccio":[1,4],"Alpilles":[1,5],"Méditerranée":[1,3],"Val de Loire":[1,3],"Collines Rhodaniennes":[1,3],"Principauté-d'Orange":[1,3],"Sancerre":[1,5],"Condrieu":[1,5],"Meursault":[3,10],"Ventoux":[1,3],"Luberon":[1,3],"Cassis":[1,5]},"liquoreux":{"Coteaux du Layon":[3,20],"Bonnezeaux":[4,25],"Coteaux de l'Aubance":[3,20],"Muscat de Beaumes-de-Venise":[1,8],"Ardèche":[1,6]},"rose":{"*":[1,2],"Cabernet d'Anjou":[1,3]},"rouge":{"Hermitage":[8,25],"Cornas":[5,18],"Saint-Joseph":[3,8],"Crozes-Hermitage":[2,7],"Châteauneuf-du-Pape":[5,15],"Gigondas":[4,12],"Vacqueyras":[3,9],"Cairanne":[2,8],"Rasteau":[3,10],"Beaumes de Venise":[2,8],"Côtes du Rhône Villages":[2,6],"Côtes du Rhône":[1,5],"Margaux":[8,25],"Saint-Estèphe":[8,25],"Haut-Médoc":[4,12],"Listrac-Médoc":[4,12],"Graves":[3,10],"Bordeaux":[2,6],"Pécharmant":[3,8],"Gaillac":[2,6],"Volnay":[5,15],"Nuits-Saint-Georges":[5,15],"Maranges":[3,10],"Bourgogne":[2,6],"Anjou Villages Brissac":[3,10],"Anjou Villages":[2,7],"Saumur":[2,6],"Saumur-Champigny":[2,7],"Luberon":[2,6],"Alpilles":[2,7],"Bouches-du-Rhône":[2,6],"Languedoc":[2,6],"La Clape":[2,7],"Terrasses du Larzac":[3,10],"Ajaccio":[2,7],"Arbois":[2,8],"Saint-Émilion Grand Cru":[5,15],"Saint-Émilion":[3,10],"Pomerol":[5,18],"Pauillac":[8,25],"Pessac-Léognan":[5,18],"Médoc":[3,9],"Côte Rôtie":[5,18],"Chinon":[2,8],"Bourgueil":[2,8],"Morgon":[2,8],"Pommard":[5,15],"Bandol":[5,15],"Madiran":[4,12],"Cahors":[4,12],"Ventoux":[2,5],"Lirac":[3,8],"Vinsobres":[3,8],"Corse":[2,6]}};
     const ONLY = { "cornas": "Syrah", "hermitage": "Syrah", "cote rotie": "Syrah", "saint joseph": "Syrah", "condrieu": "Viognier", "chablis": "Chardonnay", "petit chablis": "Chardonnay", "savennieres": "Chenin Blanc", "bonnezeaux": "Chenin Blanc", "coteaux du layon": "Chenin Blanc", "coteaux de l aubance": "Chenin Blanc", "vouvray": "Chenin Blanc", "volnay": "Pinot Noir", "pommard": "Pinot Noir", "gevrey chambertin": "Pinot Noir", "morgon": "Gamay", "fleurie": "Gamay", "bourgueil": "Cabernet Franc", "saumur champigny": "Cabernet Franc", "moulin a vent": "Gamay" };
     const COOL = { rouge: 16, blanc: 11, rose: 10, effervescent: 9, liquoreux: 9 };
-    const FIELDS = [["name", "Nom"], ["vintage", "Millésime"], ["color", "Couleur"], ["owner", "Producteur"], ["region", "Région"], ["appellation", "Appellation"], ["cuvee", "Cuvée"], ["format", "Contenance"], ["grapes", "Cépages"], ["degree", "Degré d'alcool"], ["price", "Estimation"], ["apogee", "Apogée"], ["service", "Température de service"]];
+    const FIELDS = [["name", "Nom"], ["vintage", "Millésime"], ["color", "Couleur"], ["owner", "Producteur"], ["region", "Région"], ["appellation", "Appellation"], ["cuvee", "Cuvée"], ["format", "Contenance"], ["grapes", "Cépages"], ["degree", "Degré d'alcool"], ["price", "Estimation"], ["apogee", "Apogée"], ["service", "Température de service"], ["photo", "Photo"]];
     const TITLE = Object.fromEntries(FIELDS), WANTED = FIELDS.map(f => f[0]).filter(k => k !== "name" && k !== "cuvee");
     const SURE = ["Sûr", "Probable", "À vérifier", "Repère"];
     const NUMBER = { vintage: 1, degree: 1, price: 1 };
@@ -142,7 +148,7 @@
     }
 
 
-    let wines = [], lists = {}, now = null, filter = "todo", shown = 40, busy = false, saved = false, last = [];
+    let wines = [], lists = {}, now = null, filter = "todo", shown = 40, busy = false, saved = false, last = [], report = [];
 
     // ---- Reading ---------------------------------------------------------------------------------------------------
 
@@ -153,16 +159,19 @@
     /** The fields of a sheet, all as texts, as they are shown and compared. */
     function values(w) {
         const v = { name: repair(w.name || ""), vintage: w.vintage ? String(w.vintage) : "", cuvee: repair(w.cuvee || ""), grapes: repair(w.grapes || ""), degree: comma(w.degree), price: comma(w.estimatePrice), apogee: span(w.apogee), service: span(w.service) };
+        v.cuvee = v.cuvee.trim();
         for (const [field, kind] of Object.entries(KINDS)) v[field] = repair(byId(kind, w[kind + "Id"])?.name || "");
         return v;
     }
-    const card = w => ({ id: w.id, bottles: w.bottles || 0, v: values(w), hex: byId("color", w.colorId)?.hex || "" });
+    const card = w => ({ id: w.id, bottles: w.bottles || 0, v: values(w), hex: byId("color", w.colorId)?.hex || "", photo: Boolean(w.image?.id || w.coverImage?.id || w.demoPhoto) });
+    let seesPhotos = false;                                 // whether the list of wines says which ones have a photo
 
     async function load() {
         // The first read alone: PLOC asks for the permission once.
         const all = demo ? DEMO.wines : (await sdk.cellar.wine.getAll()).toArray();
         await loadLists();
         wines = all.map(card);
+        seesPhotos = wines.some(w => w.photo);
         think();
     }
     async function loadLists() {
@@ -218,8 +227,8 @@
                 if (mark) put("apogee", (year + mark[0]) + "/" + (year + mark[1]), 3, "Garde habituelle pour cette appellation, pas l'avis du domaine");
             }
             const sparkling = c === "effervescent" && !v.vintage;
-            w.need = WANTED.filter(k => !(sparkling && (k === "vintage" || k === "apogee")));
-            w.empty = w.need.filter(k => !v[k]);
+            w.need = WANTED.filter(k => !(sparkling && (k === "vintage" || k === "apogee")) && (k !== "photo" || seesPhotos));
+            w.empty = w.need.filter(k => k === "photo" ? !w.photo : !v[k]);
         }
     }
 
@@ -289,7 +298,7 @@
     const ORDER = ["name", "vintage", "color", "owner", "region", "appellation", "cuvee", "format", "grapes", "degree", "price", "apogee", "service"];
     const RAW = ["name", "vintage", "cuvee", "grapes", "degree", "estimatePrice", "apogee", "service", "colorId", "ownerId", "countryId", "regionId", "appellationId", "bottleFormatId"];
     const raw = w => JSON.parse(JSON.stringify(Object.fromEntries(RAW.map(k => [k, w[k] ?? null]))));
-    const others = w => JSON.stringify(["bottles", "note", "comments", "reference", "tags", "classificationId", "inventoryMode", "isFavorite"].map(k => w[k] || null));
+    const others = w => JSON.stringify(["bottles", "note", "comments", "reference", "tags", "inventoryMode", "isFavorite"].map(k => w[k] || null));
     function putBack(w, old) {
         for (const k of ["name", "cuvee", "grapes"]) w[k] = old[k] ?? "";
         for (const k of ["vintage", "degree", "estimatePrice"]) w[k] = old[k] ?? 0;
@@ -297,33 +306,68 @@
         for (const k of ["color", "owner", "country", "region", "appellation", "bottleFormat"]) w[k] = old[k + "Id"];
     }
 
+    const near = (field, a, b) => a === b || (NUMBER[field] ? digits(a) === digits(b) && !a === !b : sameText(a, b) && !a === !b);
+    const pause = ms => new Promise(done => setTimeout(done, ms));
+    /** Reads a sheet until it shows what was written: PLOC can need a moment. */
+    async function reread(id, good) {
+        for (let n = 0; ; n++) {
+            const w = await sdk.cellar.wine.get(id);
+            if (n === 3 || good(values(w))) return w;
+            await pause(250 * (n + 1));
+        }
+    }
     /**
-     * Writes some values in one sheet, then reads it again. Leaves alone what changed in PLOC since the last read,
-     * and puts the old sheet back when PLOC did not keep exactly what was asked.
+     * Writes some values in one sheet and reads it again. What PLOC did not keep is sent once more, one field at a time.
+     * What was kept stays; anything that moved without being asked is put back.
      */
+    const refused = {};                                     // field -> how many sheets in a row did not keep it: no need to wait again
     async function write(id, wanted, expected) {
-        const done = ORDER.filter(f => f in wanted);
-        if (demo) { const d = DEMO.wines.find(x => x.id === id), old = { ...d }; DEMO.set(d, wanted); return { id, old, count: done.length }; }
-        const w = await sdk.cellar.wine.get(id);
+        const asked = ORDER.filter(f => f in wanted);
+        if (demo) { const d = DEMO.wines.find(x => x.id === id), old = { ...d }; DEMO.set(d, wanted); return { id, old, count: asked.length, already: 0, lost: [] }; }
+        let w = await sdk.cellar.wine.get(id);
         if (!w) throw new Error("cette fiche n'existe plus");
-        const before = values(w), old = raw(w), rest = others(w), goal = done.filter(f => before[f] === expected[f]);
-        if (!goal.length) return { id, old: null, count: 0 };
-        for (const f of goal) await set(w, f, wanted[f], goal);
-        const target = values(w);
-        let reason = "";
-        try { await w.save(); } catch (e) { reason = " (" + e.message + ")"; }
-        const back = await sdk.cellar.wine.get(id), after = values(back);
-        const bad = Object.keys(target).filter(f => after[f] !== target[f]);
-        if (!bad.length && others(back) === rest) return { id, old, count: goal.length };
-        let restored = false;
-        try { putBack(back, old); await back.save(); const end = await sdk.cellar.wine.get(id); restored = JSON.stringify(values(end)) === JSON.stringify(before) && others(end) === rest; } catch (e) { /* said just below */ }
-        throw new Error("PLOC n'a pas gardé " + (bad.map(f => TITLE[f].toLowerCase()).join(", ") || "le reste de la fiche") + reason + ". " + (restored ? "La fiche a été remise comme avant" : "Vérifie cette fiche dans PLOC"));
+        const before = values(w), old = raw(w), rest = others(w), lost = [];
+        const already = asked.filter(f => near(f, before[f], wanted[f])).length;
+        const goal = asked.filter(f => !near(f, before[f], wanted[f]) && near(f, before[f], expected[f]));
+        for (const f of asked) if (!near(f, before[f], wanted[f]) && !goal.includes(f)) lost.push([f, "contient déjà « " + (before[f] || "vide") + " »"]);
+        if (!goal.length) return { id, old: null, count: 0, already, lost };
+        const why = {}, kept = v => goal.filter(f => near(f, v[f], wanted[f]));
+        const ready = [];
+        for (const f of goal) try { await set(w, f, wanted[f], goal); ready.push(f); } catch (e) { if (e.code === "PERMISSION_DENIED") throw e; why[f] = e.message; }
+        try { await w.save(); } catch (e) { if (e.code === "PERMISSION_DENIED") throw e; for (const f of ready) why[f] = e.message; }
+        const easy = ready.filter(f => !(refused[f] >= 3));
+        w = await reread(id, v => easy.every(f => near(f, v[f], wanted[f])));
+        for (const f of goal.filter(x => !kept(values(w)).includes(x) && !(refused[x] >= 3))) {
+            const tries = wanted[f] ? [wanted[f]] : ["", null, " "];        // PLOC may not take an empty text as a change
+            for (const text of tries) try {
+                w = await sdk.cellar.wine.get(id);
+                if (text === wanted[f]) await set(w, f, text); else w[f] = text;
+                await w.save();
+                w = await reread(id, v => near(f, v[f], wanted[f]));
+                if (near(f, values(w)[f], wanted[f])) break;
+            } catch (e) { if (e.code === "PERMISSION_DENIED") throw e; why[f] = e.message; w = await sdk.cellar.wine.get(id); }
+        }
+        // A new region or appellation changes its neighbours: nothing else may have moved.
+        const place = goal.some(f => f === "region" || f === "appellation") ? ["region", "appellation"] : [];
+        const moved = v => Object.keys(before).filter(f => !goal.includes(f) && !place.includes(f) && !near(f, v[f], before[f]));
+        const after = values(w), stray = moved(after);
+        if (stray.length) {
+            for (const f of stray) await set(w, f, before[f]);
+            await w.save();
+            w = await reread(id, v => !moved(v).length);
+        }
+        const end = values(w), good = kept(end);
+        for (const f of goal) refused[f] = good.includes(f) ? 0 : (refused[f] || 0) + 1;
+        for (const f of goal) if (!good.includes(f)) lost.push([f, why[f] || (end[f] ? "PLOC a gardé « " + end[f] + " »" : "PLOC a laissé la case vide")]);
+        for (const f of moved(end)) lost.push([f, "a changé tout seul, à vérifier"]);
+        if (others(w) !== rest) lost.push(["name", "le stock, la note ou les commentaires ont bougé, à vérifier"]);
+        return { id, old: good.length ? old : null, count: good.length, already, lost };
     }
 
     /** Runs a list of [id, wanted, expected] with a backup before the first one. Returns what was done. */
     async function writeAll(jobs, progress) {
         const kept = [], problems = [];
-        let count = 0;
+        let count = 0, already = 0, broken = 0;
         if (!demo && !saved) {
             say("Sauvegarde de la cave…");
             let file = null;
@@ -335,20 +379,26 @@
         try {
             for (const [n, [id, wanted, expected]] of jobs.entries()) {
                 if (progress) say("Fiche " + (n + 1) + " sur " + jobs.length + "…");
-                try { const r = await write(id, wanted, expected); if (r.count) { kept.push(r); count += r.count; } }
-                catch (e) {
-                    problems.push((wines.find(w => w.id === id)?.v.name || "Fiche") + " : " + e.message);
-                    if (e.code === "PERMISSION_DENIED" || problems.length > 2) break;       // something is wrong: no need to insist
+                const title = () => { const w = wines.find(x => x.id === id); return w ? full(w) : "Fiche"; };
+                try {
+                    const r = await write(id, wanted, expected);
+                    if (r.old && r.count) kept.push(r);
+                    count += r.count; already += r.already; broken = 0;
+                    for (const [f, text] of r.lost) problems.push({ id, title: title(), text: TITLE[f] + " : " + text, wanted: wanted[f] });
+                } catch (e) {
+                    problems.push({ id, title: title(), text: e.message });
+                    if (e.code === "PERMISSION_DENIED" || ++broken === 5) { problems.push({ id, title: "Arrêt", text: plural(jobs.length - n - 1, "fiche n'a", "fiches n'ont") + " pas été traitées" }); break; }
                 }
             }
         } finally { try { if (!demo) await sdk.ploud?.unlock?.(); } catch (e) { /* optional */ } }
         if (kept.length) last = kept;
-        return { count, sheets: kept.length, problems };
+        report = problems;
+        return { count, already, sheets: kept.length, problems };
     }
     async function refresh(ids) {
         for (const id of ids) {
             const fresh = demo ? DEMO.wines.find(x => x.id === id) : await sdk.cellar.wine.get(id), i = wines.findIndex(w => w.id === id);
-            if (fresh && i >= 0) wines[i] = card(fresh);
+            if (fresh && i >= 0) { const had = wines[i].photo; wines[i] = card(fresh); wines[i].photo ||= had; }
         }
         think();
     }
@@ -379,6 +429,7 @@
         check: ["À vérifier", w => w.bottles > 0 && Object.values(w.p).some(p => p.sure === 2)],
         blank: ["Sans proposition", w => w.bottles > 0 && w.empty.some(k => !w.p[k])],
         full: ["Complètes", w => w.bottles > 0 && !w.empty.length && !count(w)],
+        photo: ["Sans photo", w => w.bottles > 0 && seesPhotos && !w.photo],
         gone: ["Sans stock", w => !w.bottles]
     };
     const chosen = { 0: true, 1: false, 3: false };
@@ -412,9 +463,12 @@
             return line;
         }));
         bulkLabel();
+        $("report").hidden = !report.length;
+        $("reportTitle").textContent = plural(report.length, "info n'est pas passée", "infos ne sont pas passées");
+        $("reportList").replaceChildren(...report.map(p => { const li = el("li"), b = button("", () => wines.some(w => w.id === p.id) && open(p.id)); b.append(el("b", "", p.title), el("span", "muted", p.text + (p.wanted ? ". Voulu : " + p.wanted : ""))); li.append(b); return li; }));
         $("undo").hidden = !last.length;
         $("undo").textContent = "Annuler le dernier enregistrement (" + plural(last.length, "fiche", "fiches") + ")";
-        $("chips").replaceChildren(...Object.entries(FILTERS).map(([key, [title, test]]) => {
+        $("chips").replaceChildren(...Object.entries(FILTERS).filter(([key]) => key !== "photo" || seesPhotos).map(([key, [title, test]]) => {
             const b = button(title + " " + wines.filter(test).length, () => { filter = key; shown = 40; renderHome(); });
             b.setAttribute("aria-pressed", filter === key);
             return b;
@@ -438,7 +492,7 @@
             const li = el("li"), b = button("", () => open(w.id)), text = el("div"), left = w.empty.filter(k => !w.p[k]);
             if (/^#[0-9a-f]{6}$/i.test(w.hex)) b.style.setProperty("--robe", w.hex);
             text.append(el("div", "name", full(w)), el("small", "", [count(w) ? plural(count(w), "proposition", "propositions") : "", left.length ? "reste " + left.map(k => TITLE[k].toLowerCase()).join(", ") : ""].filter(Boolean).join(" ; ") || "Fiche complète"));
-            b.append(text, el("em", "", w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : ""));
+            b.append(thumb(w), text, el("em", "", w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : ""));
             li.append(b);
             return li;
         }));
@@ -446,8 +500,46 @@
         $("more").hidden = list.length <= shown;
     }
 
+    // Small photos for the list, read one by one, only for the sheets on screen.
+    const small = new Map(), waiting = new WeakMap();
+    let line1 = Promise.resolve();
+    const watch = new IntersectionObserver(seen => { for (const s of seen) if (s.isIntersecting) { watch.unobserve(s.target); const id = waiting.get(s.target); line1 = line1.then(() => fill(s.target, id)).catch(() => {}); } }, { rootMargin: "200px" });
+    /** The picture as a JPEG no larger than this many pixels. */
+    function shrink(src, most) {
+        return new Promise((done, fail) => {
+            const img = new Image();
+            img.onload = () => { const k = Math.min(1, most / Math.max(img.width, img.height)), c = el("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); done(c.toDataURL("image/jpeg", .85)); };
+            img.onerror = () => fail(new Error("Cette image ne s'ouvre pas, essaie avec une autre")); img.src = src;
+        });
+    }
+    async function fill(node, id) {
+        if (!node.isConnected) return;
+        if (!small.has(id)) { const src = await readPhoto(id); small.set(id, src ? await shrink(src, 200) : null); }
+        const src = small.get(id);
+        if (src) { const img = el("img"); img.src = src; img.alt = ""; node.replaceChildren(img); }
+    }
+    function thumb(w) {
+        const node = el("span", "thumb"), src = small.get(w.id);
+        if (src) { const img = el("img"); img.src = src; img.alt = ""; node.append(img); }
+        else { node.textContent = "Photo ?"; if (w.photo || !seesPhotos) { node.textContent = ""; waiting.set(node, w.id); watch.observe(node); } }
+        return node;
+    }
+
+    /** Adds a photo to a sheet that has none, then checks that PLOC kept it. */
+    async function addPhoto(id, src) {
+        if (demo) { DEMO.wines.find(x => x.id === id).demoPhoto = src; return; }
+        const w = await sdk.cellar.wine.get(id), before = JSON.stringify(values(w)), rest = others(w);
+        if (await readPhoto(id)) throw new Error("Cette fiche a déjà une photo dans PLOC");
+        const doc = new Document({});
+        doc.base64 = src.split(",")[1]; doc.filename = "etiquette.jpg";
+        w.image = doc;
+        await w.save();
+        for (let n = 0; n < 5; n++) { if (await readPhoto(id)) break; if (n === 4) throw new Error("PLOC n'a pas gardé la photo"); await pause(300 * (n + 1)); }
+        const end = await sdk.cellar.wine.get(id);
+        if (JSON.stringify(values(end)) !== before || others(end) !== rest) throw new Error("La photo est ajoutée, mais une autre info de la fiche a bougé : vérifie-la dans PLOC");
+    }
     async function readPhoto(id) {
-        if (demo) return null;
+        if (demo) return DEMO.wines.find(x => x.id === id)?.demoPhoto || null;
         const w = await sdk.cellar.wine.get(id);
         for (const doc of [await w?.getImage(), await w?.getCoverImage()]) {
             const data = doc && await doc.getBase64();
@@ -458,7 +550,7 @@
     const visit = url => demo ? window.open(url, "_blank", "noopener") : sdk.ui.openUrl(url);
 
     let trail = [];
-    function open(id) {
+    function open(id, same = false) {
         now = id;
         const w = wines.find(x => x.id === id), v = w.v, box = $("sheet"), rows = {};
         if ($("sheet").hidden) trail = queue().map(x => x.id);
@@ -467,7 +559,8 @@
         photo.hidden = true; photo.setAttribute("aria-label", "Agrandir la photo de l'étiquette");
         about.append(el("div", "name", full(w)), el("div", "muted", [v.color, v.appellation || v.region, v.owner, w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : "sans stock"].filter(Boolean).join(", ")));
         head.append(photo, about);
-        readPhoto(id).then(src => { if (!src || now !== id) return; const img = el("img"); img.src = src; img.alt = ""; photo.append(img); photo.hidden = false; $("big").querySelector("img").src = src; }).catch(() => {});
+        const shot = el("section", "card"); shot.hidden = true;
+        readPhoto(id).then(src => { if (now !== id) return; if (!src) { photoCard(shot, w); return; } const img = el("img"); img.src = src; img.alt = ""; photo.append(img); photo.hidden = false; $("big").querySelector("img").src = src; }).catch(() => {});
 
         const go = button("Enregistrer", () => run(save), "main");
         const picked = () => Object.keys(rows).filter(f => rows[f].check.checked);
@@ -511,7 +604,7 @@
             rows[field] = { check, read };
             return node;
         }
-        const parts = [], given = ORDER.filter(f => w.p[f]), blank = w.empty.filter(f => !w.p[f]);
+        const parts = [], given = ORDER.filter(f => w.p[f]), blank = w.empty.filter(f => !w.p[f] && f !== "photo");
         if (given.length) { const c = el("section", "card"); c.append(...given.map(line)); parts.push(c); }
         if (blank.length) {
             const c = el("section", "card"); c.append(el("h2", "", "Encore vides"));
@@ -520,7 +613,7 @@
             web.style.marginBottom = "16px";
             c.append(el("p", "muted", "Cherche ce vin, puis recopie ici ce que tu trouves."), web, ...blank.map(line)); parts.push(c);
         }
-        if (!parts.length) parts.push(el("p", "card", "Cette fiche est complète."));
+        if (!parts.length && w.photo) parts.push(el("p", "card", "Cette fiche est complète."));
 
         const after = () => { const i = trail.indexOf(id); return trail.slice(i + 1).find(x => { const n = wines.find(y => y.id === x); return n && (count(n) || n.empty.length); }); };
         const next = () => { const to = after(); if (to) open(to); else home(); };
@@ -534,17 +627,52 @@
             const r = await writeAll([[id, wanted, v]]);
             if (!r) return say("Rien n'a été modifié.");
             await refresh([id]);
-            if (r.problems.length) { open(id); say(r.problems[0]); return; }
+            if (r.problems.length) { open(id, true); scrollTo(0, 0); say((r.count ? plural(r.count, "info enregistrée", "infos enregistrées") + ". " : "") + "Pas passé : " + r.problems.map(p => p.text).join(". ") + "."); report = []; return; }
             next();
-            say(r.count < list.length ? full(w) + " : " + plural(r.count, "info enregistrée", "infos enregistrées") + ", le reste avait changé dans PLOC." : full(w) + " : fiche enregistrée.");
+            say(full(w) + " : fiche enregistrée.");
         }
         const bar = el("div", "bar"), foot = el("div", "row");
         foot.append(button("Passer", () => { say(""); next(); })); if (given.length || blank.length) foot.append(go);
         bar.append(foot);
-        box.replaceChildren(button("‹ Toutes les fiches", () => { say(""); home(); }), head, ...parts, bar);
+        box.replaceChildren(button("‹ Toutes les fiches", () => { say(""); home(); }), head, shot, ...parts, bar);
         label();
-        scrollTo(0, 0);
+        if (!same) { say(""); scrollTo(0, 0); check(id).catch(() => {}); }
     }
+    /** Reads the sheet again when it opens: what PLOC holds now wins over the list. */
+    async function check(id) {
+        if (demo) return;
+        const w = await sdk.cellar.wine.get(id), i = wines.findIndex(x => x.id === id);
+        if (now !== id || busy || !w || i < 0 || JSON.stringify(values(w)) === JSON.stringify(wines[i].v)) return;
+        const had = wines[i].photo; wines[i] = card(w); wines[i].photo ||= had; think(); open(id, true);
+    }
+    /** Three ways to give a photo to a sheet: the camera or the library, another vintage, or the address of a picture. */
+    function photoCard(box, w) {
+        const zone = el("div"), look = src => {
+            const img = el("img", "try"); img.src = src; img.alt = "Photo choisie";
+            zone.replaceChildren(img, rowOf(button("Autre photo", () => zone.replaceChildren()), button("Ajouter cette photo", () => run(async () => {
+                if (!await ask("Ajouter cette photo à la fiche « " + full(w) + " » dans PLOC ?", "Ajouter")) return;
+                await addPhoto(w.id, src);
+                small.delete(w.id); w.photo = true; think(); open(w.id, true); say("Photo ajoutée.");
+            }), "main")));
+        };
+        const pick = el("label", "file", "Prendre ou choisir une photo"), file = el("input"); file.type = "file"; file.accept = "image/*"; pick.append(file);
+        file.onchange = () => run(async () => { const f = file.files[0]; if (!f) return; const url = URL.createObjectURL(f); try { look(await shrink(url, 1400)); } finally { URL.revokeObjectURL(url); file.value = ""; } });
+        const web = button("Chercher sur le web", () => visit("https://www.google.com/search?udm=2&q=" + encodeURIComponent(full(w) + " " + (fold(w.v.name).includes(fold(w.v.owner)) ? "" : w.v.owner) + " vin bouteille")));
+        const address = el("input"); address.type = "url"; address.placeholder = "Ou colle l'adresse d'une image"; address.setAttribute("aria-label", "Adresse d'une image");
+        address.onchange = () => run(async () => {
+            const url = address.value.trim(); if (!url) return;
+            if (!/^https:\/\//.test(url)) throw new Error("L'adresse d'une image commence par https://");
+            if (demo) return look(await shrink(url, 1400));
+            const doc = new Document({}), data = await doc.loadFromURL(url);
+            if (!data) throw new Error("PLOC n'a pas pu télécharger cette image. Enregistre-la dans tes photos, puis choisis-la ici");
+            look(await shrink("data:image/" + (data.startsWith("iVBOR") ? "png" : data.startsWith("UklG") ? "webp" : "jpeg") + ";base64," + data, 1400));
+        });
+        const actions = rowOf(pick, web), first = n => fold(n).replace(/\b(19|20)\d\d\b/g, "").trim();
+        const twin = wines.filter(o => o !== w && o.photo && o.v.owner && first(o.v.name) === first(w.v.name) && o.v.color === w.v.color).sort((a, b) => (b.v.cuvee === w.v.cuvee) - (a.v.cuvee === w.v.cuvee) || Math.abs(a.v.vintage - w.v.vintage) - Math.abs(b.v.vintage - w.v.vintage))[0];
+        if (twin) actions.append(button("Reprendre celle de " + full(twin) + (twin.v.cuvee ? ", " + twin.v.cuvee : ""), () => run(async () => { const src = await readPhoto(twin.id); if (!src) throw new Error("Cette photo ne se lit pas"); look(await shrink(src, 1400)); })));
+        box.replaceChildren(el("h2", "", "Pas encore de photo"), actions, address, zone); address.style.marginTop = "8px"; box.hidden = false;
+    }
+    const rowOf = (...nodes) => { const n = el("div", "row"); n.append(...nodes); return n; };
     function home() { now = null; $("sheet").hidden = true; $("sheet").replaceChildren(); $("home").hidden = false; renderHome(); scrollTo(0, 0); }
 
     $("bulkGo").onclick = () => run(async () => {
@@ -554,20 +682,31 @@
         if (!r) return say("Rien n'a été modifié.");
         await refresh(jobs.map(j => j[0]));
         renderHome(); scrollTo(0, 0);
-        say(plural(r.count, "info enregistrée", "infos enregistrées") + " dans " + plural(r.sheets, "fiche", "fiches") + "." + (r.problems.length ? " " + r.problems.join(". ") + "." : ""));
+        say(plural(r.count, "info enregistrée", "infos enregistrées") + " dans " + plural(r.sheets, "fiche", "fiches") + "." + (r.already ? " " + plural(r.already, "était déjà bonne", "étaient déjà bonnes") + "." : "") + (r.problems.length ? " Le détail de ce qui n'est pas passé est juste en dessous." : ""));
     });
     $("undo").onclick = () => run(async () => {
         if (!await ask("Remettre " + plural(last.length, "fiche", "fiches") + " comme avant le dernier enregistrement ?", "Remettre comme avant")) return;
         const ids = last.map(l => l.id), left = [];
         for (const l of last) try {
             if (demo) { Object.assign(DEMO.wines.find(x => x.id === l.id), l.old); continue; }
-            const w = await sdk.cellar.wine.get(l.id); putBack(w, l.old); await w.save();
-            const end = raw(await sdk.cellar.wine.get(l.id)), same = k => JSON.stringify(end[k] || null) === JSON.stringify(l.old[k] || null) || (k === "apogee" || k === "service") && span(end[k]) === span(l.old[k]);
-            if (!RAW.every(same)) left.push(l);
+            const plain = v => typeof v === "string" ? v.trim() || null : v || null;
+            const same = (now, k) => k === "apogee" || k === "service" ? span(now[k]) === span(l.old[k]) : plain(now[k]) === plain(l.old[k]);
+            let w = await sdk.cellar.wine.get(l.id); putBack(w, l.old); await w.save();
+            w = await sdk.cellar.wine.get(l.id);
+            const texts = ["name", "cuvee", "grapes"].filter(k => !same(raw(w), k));
+            if (texts.length) { for (const k of texts) w[k] = l.old[k] || " "; await w.save(); w = await sdk.cellar.wine.get(l.id); }     // PLOC may not take an empty text
+            const end = raw(w);
+            if (!RAW.every(k => same(end, k))) left.push(l);
         } catch (e) { left.push(l); }
         last = left;
         await refresh(ids); renderHome();
-        say(left.length ? plural(left.length, "fiche n'a", "fiches n'ont") + " pas pu être remise comme avant. Une sauvegarde de ta cave a été faite avant l'enregistrement." : "Tout est comme avant.");
+        say(left.length ? plural(left.length, "fiche n'a pas pu être remise", "fiches n'ont pas pu être remises") + " comme avant. Une sauvegarde de ta cave a été faite avant l'enregistrement." : "Tout est comme avant.");
+    });
+    $("reportHide").onclick = () => { report = []; renderHome(); };
+    $("reportCopy").onclick = () => run(async () => {
+        const text = "Compléter mes fiches " + document.querySelector('meta[name="ploc:version"]').content + "\n" + report.map(p => p.title + " | " + p.text + (p.wanted ? " | voulu : " + p.wanted : "")).join("\n");
+        if (demo) await navigator.clipboard.writeText(text); else await sdk.clipboard.copy(text);
+        say("Liste copiée, tu peux la coller dans un message.");
     });
     $("find").oninput = () => { shown = 40; renderList(); };
     $("more").onclick = () => { shown += 40; renderList(); };
@@ -578,7 +717,7 @@
         const lists = { color: [["Rouge", "#7a1f35"], ["Blanc", "#e3c766"], ["Rosé", "#e59a93"], ["Effervescent", "#d9c27a"], ["Liquoreux", "#c98f2c"]].map(([name, hex]) => ({ id: name, name, hex })), bottleFormat: ["Bouteille", "Magnum"].map(name => ({ id: name, name })) };
         for (const k of ["owner", "region", "appellation"]) lists[k] = { owner: ["Domaine des Cigales", "Mas Imaginaire"], region: ["Provence", "Vallée du Rhône", "Vallée de la Loire"], appellation: ["Bandol", "Gigondas", "Coteaux du Layon", "Cornas"] }[k].map(name => ({ id: name, name }));
         const make = (id, name, vintage, bottles, more) => ({ id, name, vintage, bottles, ...more });
-        const wines = [make("a", "Domaine des Cigales", 2018, 4, { colorId: "Rouge", ownerId: "Domaine des Cigales", regionId: "Provence", appellationId: "Bandol", bottleFormatId: "Bouteille", grapes: "Mourvèdre, Grenache", degree: 14, estimatePrice: 22 }),
+        const wines = [make("a", "Domaine des Cigales", 2018, 4, { demoPhoto: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="240"><rect width="180" height="240" fill="#f7f1e3"/><circle cx="90" cy="90" r="36" fill="#7a1f35"/><text x="90" y="180" text-anchor="middle" font-size="22" fill="#112e3d">Cigales</text></svg>'), colorId: "Rouge", ownerId: "Domaine des Cigales", regionId: "Provence", appellationId: "Bandol", bottleFormatId: "Bouteille", grapes: "Mourvèdre, Grenache", degree: 14, estimatePrice: 22 }),
             make("b", "Domaine des Cigales", 2020, 6, { colorId: "Rouge", ownerId: "Domaine des Cigales", regionId: "Provence", appellationId: "Bandol", bottleFormatId: "Bouteille" }),
             make("c", "Clos Fictif", 0, 2, { colorId: "Rouge", regionId: "Vallée du Rhône", appellationId: "Cornas", cuvee: "2019", bottleFormatId: "Magnum" }), make("d", "Mas Imaginaire", 2016, 1, { colorId: "Liquoreux", ownerId: "Mas Imaginaire", regionId: "Vallée de la Loire", appellationId: "Coteaux du Layon", bottleFormatId: "Bouteille" })];
         const set = (d, wanted) => { for (const [f, t] of Object.entries(wanted)) { if (KINDS[f]) { if (t && !lists[KINDS[f]].some(m => m.name === t)) lists[KINDS[f]].push({ id: t, name: t }); d[KINDS[f] + "Id"] = t || null; } else if (f === "apogee" || f === "service") { const [a, b = a] = t.split("/").map(Number); d[f] = { from: a, to: b }; } else d[{ price: "estimatePrice" }[f] || f] = NUMBER[f] ? digits(t) : t; } };

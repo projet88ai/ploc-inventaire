@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="ploc:name" content="Atelier cave">
+<meta name="ploc:icon" content="club">
+<meta name="description" content="Toutes nos mini-apps en un seul endroit, avec le plan de test à cocher et un compte rendu à envoyer.">
+<meta name="author" content="projet88ai">
+<meta name="ploc:version" content="0.1.0">
+<meta name="ploc:category" content="tools">
+<meta name="ploc:permissions" content="write">
+<title>Atelier cave</title>
+<style>
+    :root { color-scheme: light dark; --bg: #eef6fa; --card: #fff; --field: #e8f2f7; --text: #112e3d; --muted: #4f6b7a; --accent: #0a6688; --main: #5bc6ea; --on: #0b2a38; --line: #d7e6ee; --ok: #1c6b4f; --warn: #8a5200; --serif: ui-serif, "New York", Georgia, serif; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0f1f29; --card: #18303d; --field: #23404f; --text: #ecf6fa; --muted: #a5bfcc; --accent: #7dd3f0; --line: #2c4a5a; --ok: #8fd6b4; --warn: #f0bd74; } }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { background: var(--bg); }
+    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+    h1 { margin: 0; font-size: 1.75rem; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; }
+    h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.2; margin: 0 0 10px; }
+    p { margin: 0 0 12px; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); font-size: .92rem; }
+    .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+    button, input, select { font: inherit; min-height: 44px; border: 0; border-radius: 12px; padding: 8px 12px; background: var(--field); color: var(--text); }
+    input:not([type=checkbox]), select { width: 100%; min-width: 0; }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    button { cursor: pointer; font-weight: 500; }
+    button:active { transform: scale(.98); }
+    button.main { background: var(--main); color: var(--on); font-weight: 700; }
+    button:disabled { opacity: .45; }
+    :is(button, input, select, a):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    input[type=checkbox] { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; accent-color: var(--accent); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; } .row > button { flex: 1 1 auto; }
+
+    .top { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .top p { margin: 0; text-align: right; font-size: .95rem; line-height: 1.3; color: var(--muted); }
+    #notice { background: var(--card); border-left: 5px solid var(--main); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+    ul { list-style: none; margin: 0; padding: 0; } .list li { padding: 12px 0; border-top: 1px solid var(--line); } .list li:first-child { border-top: 0; padding-top: 0; } .list li:last-child { padding-bottom: 0; }
+    .name { font-family: var(--serif); font-size: 1.08rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+    .tabs { display: flex; gap: 4px; background: var(--card); padding: 4px; border-radius: 16px; margin-bottom: 12px; } .tabs button { flex: 1 1 0; background: transparent; } .tabs button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; }
+    dialog { border: 0; border-radius: 22px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); } dialog::backdrop { background: rgb(6 20 28 / .6); } #dlgText { white-space: pre-line; }
+    .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .line > :first-child { min-width: 0; flex: 1; } .num { flex: none; font-variant-numeric: tabular-nums; }
+    .pill { flex: none; font-size: .88rem; font-weight: 600; } .good { color: var(--ok); } .hot { color: var(--warn); }
+    .app header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 6px; } .app h2 { margin: 0; } .test { border-top: 1px solid var(--line); padding: 12px 0; } .test p { margin: 0 0 8px; } .test .row button { font-size: .92rem; } .test .row button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } .test input { margin-top: 8px; }
+    details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; padding: 10px 0; min-height: 44px; } .level { height: 10px; border-radius: 5px; background: var(--card); overflow: hidden; margin-bottom: 16px; } .level i { display: block; height: 100%; background: var(--main); transition: width .4s; }
+</style>
+</head>
+<body>
+<div id="notice" role="status" hidden></div>
+<main id="work">
+<div class="top"><h1>Atelier cave</h1><p id="summary"></p></div>
+<div class="level" aria-hidden="true"><i id="level" style="width:0"></i></div>
+<div id="apps"></div>
+<div class="card"><h2>Compte rendu</h2><p class="muted">Quand tu as fini, envoie-le : il dit ce qui marche, ce qui bloque, et sur quel appareil.</p><div class="row"><button type="button" class="main" id="copy">Copier le compte rendu</button><button type="button" id="share">Partager</button></div></div>
+<p class="muted" id="version"></p>
+</main>
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const el = (tag, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== "") n.textContent = text; return n; };
+    const demo = typeof sdk === "undefined" || sdk.isMock;
+    const plural = (n, one, many) => n + "\u00a0" + (n > 1 ? many : one);
+    const fold = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe").replace(/[^a-z0-9%]+/g, " ").trim();
+    const button = (text, action, cls = "") => { const b = el("button", cls, text); b.type = "button"; b.onclick = action; return b; };
+    const rowOf = (...nodes) => { const n = el("div", "row"); n.append(...nodes); return n; };
+    const pause = ms => new Promise(done => setTimeout(done, ms));
+    let busy = false;
+    function say(text) { $("notice").textContent = text; $("notice").hidden = !text; if (text) $("notice").scrollIntoView({ block: "nearest" }); }
+    function ask(message, okLabel) {
+        if (!demo) return sdk.dialog.confirm({ message, okLabel, cancelLabel: "Annuler" });
+        $("dlgText").textContent = message; $("dlgYes").textContent = okLabel; $("dlg").showModal();
+        return new Promise(resolve => {
+            const close = v => { $("dlg").oncancel = null; $("dlg").close(); resolve(v); };
+            $("dlgYes").onclick = () => close(true); $("dlgNo").onclick = () => close(false); $("dlg").oncancel = e => { e.preventDefault(); close(false); };
+        });
+    }
+    /** Runs one action at a time and shows its error. */
+    async function run(action) {
+        if (busy) return;
+        busy = true; $("work").inert = true;
+        try { await action(); } catch (e) { say(e.code === "PERMISSION_DENIED" ? "PLOC n'a pas autorisé cette action." : e.message); }
+        finally { busy = false; if ($("work")) $("work").inert = false; }
+    }
+    /** Small values kept with the cellar. */
+    const store = {
+        get: async (key, or) => { try { return (demo ? JSON.parse(sessionStorage.getItem(STORE + key)) : await sdk.storage.get(STORE + key, or)) ?? or; } catch (e) { return or; } },
+        set: async (key, value) => { try { if (demo) sessionStorage.setItem(STORE + key, JSON.stringify(value)); else await sdk.storage.set(STORE + key, value); } catch (e) { /* optional */ } }
+    };
+    const list = async kind => (await sdk.cellar[kind].getAll()).toArray();
+    const CODES = [["macintosh", [0xC2, 0xC3, 0xC4, 0xC5, 0xE2]], ["windows-1252", [0xC2, 0xC3, 0xC5, 0xE2]]].map(([name, leads]) => {
+        const bytes = new Map();
+        for (let b = 128; b < 256; b++) bytes.set(new TextDecoder(name).decode(new Uint8Array([b])), b);
+        return { bytes, leads };
+    });
+    function repair(value) {
+        if (typeof value !== "string" || !/[^\x00-\x7f]/.test(value)) return value;
+        let text = value;
+        for (const { bytes, leads } of CODES) {
+            const chars = [...text];
+            let out = "";
+            for (let i = 0; i < chars.length; i++) {
+                const lead = bytes.get(chars[i]), size = !leads.includes(lead) ? 0 : lead === 0xE2 ? 3 : 2;
+                const run = chars.slice(i, i + size).map(c => bytes.get(c));
+                if (size && run.length === size && run.slice(1).every(b => b >= 0x80 && b <= 0xBF)) {
+                    try { out += new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(run)); i += size - 1; continue; } catch (e) { /* not a damaged letter */ }
+                }
+                out += chars[i];
+            }
+            text = out;
+        }
+        return text;
+    }
+
+    const STORE = "atelier.v1.";
+    const APPS = [
+        ["plan", "Plan de cave", "Quoi boire, racheter ou arrêter d'acheter. Ne modifie rien.", ["Le nombre de bouteilles en stock est le bon", "Règle ton vrai rythme avec − et + : le calendrier change", "Onglet À boire : les vins proposés te semblent logiques", "Onglet Achats : le conseil par couleur est crédible", "Touche un vin : sa fiche s'ouvre dans PLOC"]],
+        ["etiquettes", "Étiquettes de cave", "QR codes à imprimer, puis à scanner. Ne modifie rien.", ["Coche 3 vins, crée la planche : le PDF s'ouvre", "Imprime à 100 % : les 3 codes sont nets", "Scanne un code avec la caméra : le bon vin s'affiche", "Scanne un code depuis une photo", "Le casier indiqué est le bon"]],
+        ["commande", "Ajouter une commande", "Colle un mail de marchand. Commence par une seule bouteille.", ["Colle un vrai mail : les vins sont repérés", "Les quantités et les prix sont justes", "Ajoute 1 bouteille à un vin existant : le stock monte de 1", "L'achat est visible dans l'historique du vin", "Annuler cet ajout : le stock revient comme avant"]],
+        ["fiches", "Compléter mes fiches", "Infos manquantes et photos, avec leur source.", ["Complète une seule fiche : les infos sont dans PLOC", "Lance les infos sûres : la liste des échecs est vide", "Ajoute une photo à une fiche qui n'en a pas", "Annuler le dernier enregistrement marche"]],
+        ["index", "Inventaire de cave", "Contrôle case par case, puis correction.", ["Fais l'inventaire d'un seul petit casier", "La correction finale donne le bon stock"]],
+        ["accords", "Accords de ma cave", "Le bon vin pour ton repas.", ["Compose un repas : les vins proposés sont en stock"]],
+        ["carte", "Carte de mes vins", "D'où viennent tes vins.", ["Tes vins sont au bon endroit"]]
+    ];
+    const SAYS = [["ok", "Ça marche"], ["ko", "Problème"], ["na", "Pas testé"]];
+    let state = {};
+    const total = () => APPS.reduce((n, a) => n + a[3].length, 0), of = v => Object.values(state).filter(s => s.v === v).length;
+    const where = file => new URL(file === "index" ? "./" : file + ".html", location.href.split(/[?#]/)[0]).href;
+    let writing = Promise.resolve();
+    const keep = () => { const copy = JSON.parse(JSON.stringify(state)); writing = writing.then(() => store.set("tests", copy)); };
+
+    /** Opens another page of the workshop here: PLOC gives its access to the page already open. */
+    async function openHere(file) {
+        const answer = await fetch(where(file) + "?t=" + Date.now(), { cache: "no-store" }), page = answer.ok ? await answer.text() : "";
+        if (!/<html/i.test(page) || !page.trimEnd().endsWith("</html>")) throw new Error("Cette mini-app n'est pas encore en ligne. Vérifie que son fichier est bien déposé");
+        await writing;
+        // The page was just fetched: it must not look for a newer one at this address, which is the workshop's.
+        window.plocUpdated = window.fichesUpdated = window.inventaireUpdated = window.accordsUpdated = window.carteUpdated = true;
+        window.atelierRetour = async () => {
+            let home = ""; try { home = await (await fetch(where("atelier") + "?t=" + Date.now(), { cache: "no-store" })).text(); } catch (e) { /* reloaded just below */ }
+            if (!home.trimEnd().endsWith("</html>")) return location.reload();
+            document.open(); document.write(home); document.close(); scrollTo(0, 0);
+        };
+        const back = '<div style="max-width:640px;margin:0 auto;padding:10px 16px"><button type="button" onclick="atelierRetour()" style="font:600 16px -apple-system,system-ui,sans-serif;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:#5bc6ea;color:#0b2a38">‹ Atelier</button></div>';
+        document.open(); document.write(page.replace(/<body[^>]*>/i, m => m + back)); document.close(); scrollTo(0, 0);
+    }
+    function render() {
+        const ok = of("ok"), ko = of("ko"), n = total();
+        $("summary").textContent = (ok + ko) + " tests sur " + n + (ko ? ", " + plural(ko, "problème", "problèmes") : "");
+        $("level").style.width = Math.round((ok + ko) * 100 / n) + "%";
+        const opened = new Set([...document.querySelectorAll("details[open]")].map(d => d.dataset.app));
+        $("apps").replaceChildren(...APPS.map(([file, name, about, tests]) => {
+            const c = el("section", "card app"), head = el("header"), seen = tests.filter((_, i) => ["ok", "ko"].includes(state[file + i]?.v)).length, wrong = tests.some((_, i) => state[file + i]?.v === "ko");
+            head.append(el("h2", "", name), el("span", "pill " + (wrong ? "hot" : seen === tests.length ? "good" : "muted"), wrong ? "problème" : seen === tests.length ? "validé" : seen + " sur " + tests.length));
+            const d = el("details"); d.dataset.app = file; d.open = opened.has(file); d.append(el("summary", "", "Tests à faire"));
+            tests.forEach((t, i) => {
+                const key = file + i, box = el("div", "test"), row = el("div", "row");
+                for (const [v, label] of SAYS) { const b = button(label, () => { state[key] = { ...state[key], v }; keep(); render(); }); b.setAttribute("aria-pressed", (state[key]?.v || "na") === v); row.append(b); }
+                box.append(el("p", "", t), row);
+                if (state[key]?.v === "ko") { const note = el("input"); note.placeholder = "Que s'est-il passé ?"; note.setAttribute("aria-label", "Que s'est-il passé ?"); note.value = state[key].note || ""; note.oninput = () => { state[key].note = note.value; }; note.onchange = keep; box.append(note); }
+                d.append(box);
+            });
+            c.append(head, el("p", "muted", about), rowOf(button("Ouvrir", () => run(() => openHere(file)), "main"), button("Installer dans PLOC", () => run(async () => { if (demo) return say("Dans PLOC, la mini-app s'installe ici."); await sdk.miniApps.install(where(file)); }))), d);
+            return c;
+        }));
+    }
+    async function text() {
+        let device = "navigateur"; try { if (!demo) { const i = await sdk.app.getInfo(); device = [i.platform, i.version || i.appVersion].filter(Boolean).join(" "); } } catch (e) { /* optional */ }
+        const word = { ok: "OK", ko: "PROBLÈME" };
+        return "Atelier cave " + document.querySelector('meta[name="ploc:version"]').content + ", " + device + ", " + new Date().toLocaleDateString("fr-FR") + "\n" + APPS.map(([file, name, , tests]) => "\n" + name + "\n" + tests.map((t, i) => "- " + (word[state[file + i]?.v] || "pas testé") + " : " + t + (state[file + i]?.v === "ko" && state[file + i].note ? " > " + state[file + i].note : "")).join("\n")).join("\n");
+    }
+    $("copy").onclick = () => run(async () => { const t = await text(); if (demo) await navigator.clipboard.writeText(t); else await sdk.clipboard.copy(t); say("Compte rendu copié, colle-le dans un message."); });
+    $("share").onclick = () => run(async () => { const t = await text(); if (demo) return say("Dans PLOC, le partage s'ouvre ici."); await sdk.ui.shareText(t); });
+    async function init() { state = await store.get("tests", {}); render(); if (demo) say("Démo. Ouvre cette page dans PLOC pour tester avec ta cave."); }
+    /** Looks for a newer page at the address already open, so that nobody has to install it again. */
+    async function newerPage(mine) {
+        if (demo || window.plocUpdated) return null;
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000);
+        try {
+            const address = new URL(location.href);
+            address.hash = ""; address.searchParams.set("t", Date.now());
+            const answer = await fetch(address, { cache: "no-store", signal: stop.signal }), page = answer.ok ? await answer.text() : "";
+            const online = page.match(/name="ploc:version" content="(\d+)\.(\d+)\.(\d+)"/)?.slice(1).map(Number);
+            if (!online || !page.trimEnd().endsWith("</html>")) return null;
+            const i = online.findIndex((n, k) => n !== mine[k]);
+            return i >= 0 && online[i] > mine[i] ? page : null;
+        } catch (e) { return null; } finally { clearTimeout(timer); }
+    }
+    async function begin() {
+        const version = document.querySelector('meta[name="ploc:version"]').content;
+        $("version").append("Version " + version);
+        const page = await newerPage(version.split(".").map(Number));
+        if (page) { window.plocUpdated = true; document.open(); document.write(page); document.close(); return; }
+        try { await init(); } catch (e) {
+            if (e.code === "PERMISSION_DENIED") return sdk.ui.closeWindow();
+            say("Une erreur est survenue : " + e.message);
+        }
+    }
+    begin();
+})();
+</script>
+</body>
+</html>

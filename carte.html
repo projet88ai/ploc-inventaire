@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="ploc:name" content="Carte de mes vins">
 <meta name="ploc:icon" content="puzzle">
-<meta name="description" content="Tes vins sur la carte du monde, du pays à l'appellation : zoom libre, filtres par producteur, cépage ou millésime, et fiches sans lieu à compléter.">
+<meta name="description" content="Tes vins sur la carte du monde, du pays à l'appellation : zoom libre, en cave ou déjà bus, filtres par casier, producteur, cépage ou millésime, et fiches sans lieu à compléter.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.5.1">
+<meta name="ploc:version" content="0.6.0">
 <meta name="ploc:category" content="discovery">
 <meta name="ploc:permissions" content="read">
 <title>Carte de mes vins</title>
@@ -103,7 +103,7 @@
     <header><h1>Carte de mes vins</h1><p id="summary" role="status">Chargement…</p></header>
     <p class="banner" id="notice" role="status" hidden></p>
     <div class="find"><input type="search" id="q" placeholder="Vin, producteur, lieu…" aria-label="Chercher un vin, un producteur ou un lieu" autocomplete="off" autocorrect="off" spellcheck="false"><button type="button" id="more" aria-expanded="false" aria-controls="filters">Filtres</button></div>
-    <div id="filters" hidden><div class="fields" id="fields"></div><p style="font-weight:600;font-size:.92rem">Placer les vins selon</p><div class="by" style="margin-top:4px" role="group" aria-label="Placer les vins selon"><button type="button" id="byPlace" aria-pressed="true">L'appellation</button><button type="button" id="byMaker" aria-pressed="false">Le producteur</button></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
+    <div id="filters" hidden><p style="font-weight:600;font-size:.92rem;margin-top:0">Quels vins</p><div class="by" id="which" style="margin:4px 0 12px" role="group" aria-label="Quels vins"><button type="button" data-which="in" aria-pressed="true">En cave</button><button type="button" data-which="out" aria-pressed="false">Plus en cave</button><button type="button" data-which="all" aria-pressed="false">Tous</button></div><div class="fields" id="fields"></div><p style="font-weight:600;font-size:.92rem">Placer les vins selon</p><div class="by" style="margin-top:4px" role="group" aria-label="Placer les vins selon"><button type="button" id="byPlace" aria-pressed="true">L'appellation</button><button type="button" id="byMaker" aria-pressed="false">Le producteur</button></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
     <div class="chips" id="chips" role="group" aria-label="Couleur du vin"></div>
     <div class="map" id="map" hidden><svg id="svg" role="group" aria-label="Carte de tes vins"></svg><button type="button" id="all" hidden>Tout voir</button><div class="zoom"><button type="button" id="in" aria-label="Zoomer">+</button><button type="button" id="out" aria-label="Dézoomer">−</button></div></div>
     <div id="legend" hidden><p id="legendTitle">Vignobles à l'écran</p><div class="keys" id="keys" role="group" aria-labelledby="legendTitle"></div></div>
@@ -2678,7 +2678,7 @@
     const FAMILIES = [["Rouge", "#8c2f4b", ["rouge", "red"]], ["Blanc", "#e2c25a", ["blanc", "white", "orange", "jaune"]], ["Rosé", "#f0978a", ["rose"]], ["Bulles", "#4fa7b8", []], ["Autre", "#8fa3ae", []]];
     const SPARKLING = ["effervescent", "effervescents", "mousseux", "petillant", "champagne", "cremant", "blanquette de limoux", "bugey cerdon", "clairette de die", "cava", "corpinnat", "prosecco", "franciacorta", "trentodoc", "alta langa", "asti spumante", "spumante", "sekt"];
 
-    let wines = [], family = "", view = null, moving = 0, settle = 0;
+    let wines = [], family = "", which = "in", view = null, moving = 0, settle = 0;
     const chosen = {};                                      // filtre -> valeur choisie
 
     // ---- Petits outils ----
@@ -2688,7 +2688,10 @@
     const fold = s => String(s || "").toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     const words = s => " " + fold(s).replace(/ st /g, " saint ").replace(/^st /, "saint ").replace(/ ste /g, " sainte ") + " ";
     const has = (text, list) => list.some(w => text.includes(" " + w + " "));
-    const sum = list => list.reduce((n, w) => n + w.bottles, 0);
+    // En cave, on compte des bouteilles (celles du casier choisi) ; avec les vins finis, on compte des vins.
+    const count = w => which !== "in" ? 1 : chosen.rack ? w.racks.get(chosen.rack) || 0 : w.bottles;
+    const sum = list => list.reduce((n, w) => n + count(w), 0);
+    const amount = n => which === "in" ? plural(n, "bouteille", "bouteilles") : plural(n, "vin", "vins");
     const colorOf = name => FAMILIES.find(f => f[0] === name)[1];
     /**
      * Texts imported with the wrong encoding: "c√¥tes" (read as Mac) or "cÃ´tes" (read as Windows) for "côtes".
@@ -2823,18 +2826,28 @@
     }
 
     async function loadCellar() {
-        const raw = inPloc ? (await sdk.cellar.wine.getAll()).toArray() : demoWines(), names = new Map();
+        const raw = inPloc ? (await sdk.cellar.wine.getAll()).toArray() : demoWines(), names = new Map(), stored = new Map();
         if (inPloc) await Promise.all(["appellation", "region", "country", "color", "bottleFormat", "owner", "grape"].map(async kind => {
             try { for (const m of (await sdk.cellar[kind].getAll()).toArray()) names.set(kind + m.id, m); } catch (e) { /* facultatif */ }
         }));
-        wines = raw.filter(w => w.bottles > 0).map(w => {
+        // Un vin peut être réparti dans plusieurs casiers.
+        if (inPloc) try {
+            for (const rack of (await sdk.cellar.rack.getAll()).toArray()) for (const item of rack.rackItems || []) if (item.wine?.id) {
+                const name = repair(rack.name) || "Casier", racks = stored.get(item.wine.id) || new Map();
+                stored.set(item.wine.id, racks.set(name, (racks.get(name) || 0) + 1));
+            }
+        } catch (e) { /* facultatif */ }
+        wines = raw.map(w => {
             const link = kind => inPloc ? names.get(kind + w[kind + "Id"]) : null, about = kind => repair(inPloc ? link(kind)?.name || "" : w[kind] || "");
             // La région se déduit de l'appellation, et le pays de la région, quand la fiche ne les donne pas.
             const area = link("region") || names.get("region" + link("appellation")?.regionId), land = link("country") || names.get("country" + area?.countryId);
             const volume = link("bottleFormat")?.volume, wine = {
-                id: w.id, name: repair([w.name || "Sans nom", w.cuvee].filter(Boolean).join(" · ")), vintage: w.vintage || 0, bottles: w.bottles, color: about("color"), appellation: about("appellation"),
+                id: w.id, name: repair([w.name || "Sans nom", w.cuvee].filter(Boolean).join(" · ")), vintage: w.vintage || 0, bottles: Math.max(0, w.bottles || 0), color: about("color"), appellation: about("appellation"),
                 region: about("region") || repair(area?.name || ""), country: about("country") || repair(land?.name || ""), hex: inPloc ? link("color")?.hex : "", cl: volume > 0 ? Math.round(volume * 1000) / 10 : 75
             };
+            wine.racks = inPloc ? stored.get(w.id) || new Map() : new Map(w.bottles ? [[w.rack, w.bottles]] : []);
+            const loose = wine.bottles - [...wine.racks.values()].reduce((n, x) => n + x, 0);
+            if (stored.size && loose > 0) wine.racks.set(LOOSE, loose);
             wine.owner = about("owner").trim();
             wine.maker = inPloc ? link("owner") : null;
             wine.grapes = [...new Set(String(w.grapes || "").split(/[,;|]/).map(g => repair(names.get("grape" + g.trim())?.name || g).replace(/\d+([.,]\d+)? *%?/g, "").trim()).filter(Boolean))];
@@ -2850,27 +2863,29 @@
     function settleAll() { for (const w of wines) w.spot = settleSpot(w); }
 
     // ---- Les filtres ----
-    const FILTERS = [["owner", "Producteur", w => [w.owner]], ["appellation", "Appellation", w => [w.appellation]], ["grape", "Cépage", w => w.grapes], ["vintage", "Millésime", w => [w.vintage ? String(w.vintage) : ""]], ["country", "Pays", w => [w.spot?.country.name || w.country]]];
+    const LOOSE = "Hors casier";
+    const FILTERS = [["rack", "Cave ou casier", w => [...w.racks.keys()]], ["owner", "Producteur", w => [w.owner]], ["appellation", "Appellation", w => [w.appellation]], ["grape", "Cépage", w => w.grapes], ["vintage", "Millésime", w => [w.vintage ? String(w.vintage) : ""]], ["country", "Pays", w => [w.spot?.country.name || w.country]]];
     let query = [];
     /** Les vins retenus. except : un filtre à ignorer, pour compter ce que ses autres valeurs donneraient. */
-    const matching = except => wines.filter(w => (except === "family" || !family || w.family === family) && query.every(q => w.text.includes(" " + q)) && FILTERS.every(([key, , values]) => key === except || !chosen[key] || values(w).includes(chosen[key])));
+    const matching = except => wines.filter(w => (which === "all" || (which === "in") === w.bottles > 0) && (except === "family" || !family || w.family === family) && query.every(q => w.text.includes(" " + q)) && FILTERS.every(([key, , values]) => key === except || !chosen[key] || values(w).includes(chosen[key])));
     const shown = () => matching();
     function drawFilters() {
         $("fields").replaceChildren(...FILTERS.map(([key, title, values]) => {
-            const count = new Map();
-            for (const w of matching(key)) for (const v of values(w)) if (v) count.set(v, (count.get(v) || 0) + w.bottles);
-            if (chosen[key] && !count.has(chosen[key])) count.set(chosen[key], 0);
-            if (!count.size || (key === "country" && count.size < 2 && !chosen[key])) return "";
+            const found = new Map();
+            for (const w of matching(key)) for (const v of values(w)) if (v) found.set(v, (found.get(v) || 0) + (key === "rack" && which === "in" ? w.racks.get(v) : count(w)));
+            if (chosen[key] && !found.has(chosen[key])) found.set(chosen[key], 0);
+            if (!found.size || (["country", "rack"].includes(key) && found.size < 2 && !chosen[key])) return "";
             const label = el("label", "", title), select = el("select");
             select.dataset.key = key;
             select.add(new Option("Tous", ""));
-            for (const v of [...count.keys()].sort((a, b) => key === "vintage" ? b - a : a.localeCompare(b, "fr"))) select.add(new Option(v + " (" + count.get(v) + ")", v));
+            for (const v of [...found.keys()].sort((a, b) => key === "vintage" ? b - a : a.localeCompare(b, "fr"))) select.add(new Option(v + " (" + found.get(v) + ")", v));
             select.value = chosen[key] || "";
             select.addEventListener("change", () => { chosen[key] = select.value; refresh(); $("fields").querySelector('[data-key="' + key + '"]')?.focus(); });
             label.append(select);
             return label;
         }));
-        const without = wines.filter(w => !w.owner).length, on = FILTERS.filter(f => chosen[f[0]]).length;
+        for (const b of $("which").children) b.setAttribute("aria-pressed", String(b.dataset.which === which));
+        const without = matching().filter(w => !w.owner).length, on = FILTERS.filter(f => chosen[f[0]]).length + (which !== "in");
         $("gaps").textContent = without ? plural(without, "fiche PLOC n'a", "fiches PLOC n'ont") + " pas de producteur : cherche plutôt ces vins par leur nom." : "";
         $("gaps").hidden = !without;
         $("more").textContent = on ? "Filtres (" + on + ")" : "Filtres";
@@ -3029,7 +3044,7 @@
         // Le nom des vignobles où tu n'as rien, discrètement.
         if (level === 1 && v.k > .85) for (const [text, zone] of zones) if (zone.at && !mine.has(text)) { const [x, y] = place(zone.at); if (x > 0 && x < WIDE && y > 0 && y < HIGH) name(text, x, y, 0, "vineyard"); }
         for (const s of spots) {
-            const b = draw("g", { class: "bubble", transform: "translate(" + s.x.toFixed(1) + " " + s.y.toFixed(1) + ")", tabindex: "0", role: "button", "aria-label": s.g.name + ", " + plural(s.g.n, "bouteille", "bouteilles") });
+            const b = draw("g", { class: "bubble", transform: "translate(" + s.x.toFixed(1) + " " + s.y.toFixed(1) + ")", tabindex: "0", role: "button", "aria-label": s.g.name + ", " + amount(s.g.n) });
             b.append(pie(s.g, s.r), draw("circle", { r: s.r - 4.5, class: "core" }), draw("text", {}, String(s.g.n)), draw("circle", { r: Math.max(s.r + 2, 20), class: "hit" }));
             b.act = () => approach(s.g) || reveal(s.g.key);
             b.addEventListener("click", e => { if (!e.detail) b.act(); });      // lecteur d'écran ; le doigt passe par les gestes
@@ -3109,8 +3124,8 @@
             const about = [fold(w.owner) !== fold(w.name) && w.owner, w.appellation || w.region, w.color, w.cl !== 75 ? w.cl.toLocaleString("fr-FR") + " cl" : ""].filter(Boolean).join(", ");
             b.type = "button"; b.style.setProperty("--robe", colorOf(w.family));
             if (about) name.append(el("small", "", about));
-            b.append(name, el("span", "n", String(w.bottles)));
-            b.setAttribute("aria-label", name.textContent + ", " + plural(w.bottles, "bouteille", "bouteilles") + ", ouvrir la fiche");
+            b.append(name, el("span", "n", String(which === "in" ? count(w) : w.bottles)));
+            b.setAttribute("aria-label", name.textContent + ", " + plural(which === "in" ? count(w) : w.bottles, "bouteille", "bouteilles") + ", ouvrir la fiche");
             b.addEventListener("click", () => inPloc ? sdk.ui.openWine({ id: w.id }) : note("Démo : dans PLOC, ce bouton ouvre la fiche du vin."));
             li.append(b);
             if (w.spot?.point || w.spot && !w.spot.exact || !w.spot) {
@@ -3150,7 +3165,7 @@
         const h = el("div", "place", title);
         h.setAttribute("role", "heading"); h.setAttribute("aria-level", "3");
         if (key !== undefined) h.dataset.key = key;
-        h.append(el("span", "", plural(sum(list), "bouteille", "bouteilles")));
+        h.append(el("span", "", amount(sum(list))));
         return h;
     }
     function reveal(key) { [...document.querySelectorAll("[data-key]")].find(h => h.dataset.key === key)?.scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" }); }
@@ -3193,7 +3208,7 @@
                 const li = el("li"), b = el("button"), bar = el("span", "bar");
                 b.type = "button"; b.dataset.key = g.key;
                 for (const [name, color] of FAMILIES) { const n = sum(g.wines.filter(w => w.family === name)); if (n) { const i = el("i"); i.style.width = 100 * n / g.n + "%"; i.style.background = color; bar.append(i); } }
-                b.append(el("b", "", g.name), el("span", "", plural(g.n, "bouteille", "bouteilles")), bar);
+                b.append(el("b", "", g.name), el("span", "", amount(g.n)), bar);
                 b.addEventListener("click", () => {
                     if (approach(g)) return $("map").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
                     if (!li.querySelector(".wines")) li.append(wineList(g.wines));      // rien de plus précis à montrer : la liste s'ouvre ici
@@ -3202,11 +3217,11 @@
             }
             out.push(el("h2", "", level ? "Régions" : "Pays"), ul);
         }
-        if (!all.length) out.push(el("p", "card", wines.length ? "Aucun vin avec ces filtres." : "Aucun vin en stock dans PLOC."));
+        if (!all.length) out.push(el("p", "card", wines.length ? "Aucun vin avec ces filtres." : "Aucun vin dans PLOC."));
         else if (found.length && !seen.length) out.push(el("p", "card", "Aucun de tes vins dans cette partie du monde. « Tout voir » te ramène à eux."));
         if (lost.length) out.push(el("h2", "", "À situer"), el("p", "muted", "Ces fiches n'indiquent pas de lieu que la carte connaît. Touche un vin pour compléter sa région ou son appellation dans PLOC."), wineList(lost));
         $("list").replaceChildren(...out);
-        $("summary").textContent = all.length ? plural(sum(all), "bouteille", "bouteilles") + (lost.length ? ", dont " + sum(lost) + " à situer" : "") : "Aucun vin";
+        $("summary").textContent = all.length ? amount(sum(all)) + (lost.length ? ", dont " + sum(lost) + " à situer" : "") : "Aucun vin";
     }
     function note(text) { $("notice").textContent = text; $("notice").hidden = !text; }
 
@@ -3218,8 +3233,8 @@
             ["Champagne Exemple", "Effervescent", "Champagne", "Champagne", 0, 8], ["Domaine Factice", "Blanc", "Alsace", "Alsace", 3, 5], ["Mas Inventé", "Blanc", "Sancerre", "Loire", 2, 6], ["Clos des Fables", "Rouge", "Chinon", "Val de Loire", 5, 4], ["Domaine Mirage", "Blanc", "Vouvray", "Loire", 6, 3],
             ["Domaine des Cigales", "Rouge", "Bandol", "Provence", 8, 5], ["Rosé d'Essai", "Rosé", "Côtes de Provence", "Provence", 1, 9], ["Mas des Mirages", "Rouge", "Les Baux-de-Provence", "Provence", 5, 3], ["Domaine du Rêve", "Rouge", "Châteauneuf-du-Pape", "Vallée du Rhône", 9, 6], ["Côte Fictive", "Rouge", "Côte-Rôtie", "Vallée du Rhône", 7, 2],
             ["Mas du Songe", "Rouge", "Terrasses du Larzac", "Languedoc", 4, 6], ["Vieux Maquis", "Rouge", "Banyuls", "Roussillon", 9, 2], ["Clos Corsaire", "Rouge", "Patrimonio", "Corse", 3, 3], ["Domaine d'Essai", "Blanc", "Arbois", "Jura", 5, 2], ["Clos du Conte", "Rouge", "Madiran", "Sud-Ouest", 8, 3], ["Granit Blanc", "Blanc", "Apremont", "Savoie", 2, 4],
-            ["Cantina Inventata", "Rouge", "Barolo", "Piémont", 9, 2, "Italie"], ["Podere Sognato", "Rouge", "Chianti Classico", "Toscane", 5, 5, "Italie"], ["Tenuta Finta", "Rouge", "Etna", "Sicile", 4, 3, "Italie"], ["Cuvée Mystère", "Rouge", "", "", 4, 2, ""]]
-            .map(([name, color, appellation, region, age, bottles, country = "France"], i) => ({ id: "d" + i, owner: name.replace("Les Granits", "Domaine"), grapes: { Pauillac: "Cabernet sauvignon, Merlot", Meursault: "Chardonnay", Chablis: "Chardonnay", Morgon: "Gamay", Bandol: "Mourvèdre", Barolo: "Nebbiolo", "Chianti Classico": "Sangiovese" }[appellation] || "", name, color, appellation, region, country, bottles, vintage: age ? y - age : 0 }));
+            ["Cantina Inventata", "Rouge", "Barolo", "Piémont", 9, 2, "Italie"], ["Podere Sognato", "Rouge", "Chianti Classico", "Toscane", 5, 5, "Italie"], ["Tenuta Finta", "Rouge", "Etna", "Sicile", 4, 3, "Italie"], ["Cuvée Mystère", "Rouge", "", "", 4, 2, ""], ["Mas Terminé", "Rouge", "Gigondas", "Vallée du Rhône", 9, 0], ["Clos Vidé", "Blanc", "Cassis", "Provence", 4, 0], ["Château Bu", "Rouge", "Margaux", "Bordeaux", 14, 0]]
+            .map(([name, color, appellation, region, age, bottles, country = "France"], i) => ({ id: "d" + i, owner: name.replace("Les Granits", "Domaine"), grapes: { Pauillac: "Cabernet sauvignon, Merlot", Meursault: "Chardonnay", Chablis: "Chardonnay", Morgon: "Gamay", Bandol: "Mourvèdre", Barolo: "Nebbiolo", "Chianti Classico": "Sangiovese" }[appellation] || "", name, color, appellation, region, country, bottles, rack: i % 3 ? "Cave du bas" : "Armoire", vintage: age ? y - age : 0 }));
     }
 
     /** PLOC peut garder une ancienne copie : lit la page en ligne à chaque ouverture, et la lance si elle est plus récente. */
@@ -3257,7 +3272,8 @@
             settleAll(); refresh();
         });
         $("more").addEventListener("click", () => { $("filters").hidden = !$("filters").hidden; $("more").setAttribute("aria-expanded", String(!$("filters").hidden)); });
-        $("clear").addEventListener("click", () => { for (const key in chosen) delete chosen[key]; refresh(); });
+        $("clear").addEventListener("click", () => { for (const key in chosen) delete chosen[key]; which = "in"; refresh(); });
+        for (const b of $("which").children) b.addEventListener("click", () => { which = b.dataset.which; if (which === "out") delete chosen.rack; refresh(); });
         $("q").addEventListener("input", () => { query = fold($("q").value).split(" ").filter(Boolean); refresh(); });
         addEventListener("resize", () => { const wide = WIDE, high = HIGH; measure(); if (wide !== WIDE || high !== HIGH) render(view); });
     }
