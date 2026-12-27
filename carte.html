@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="puzzle">
 <meta name="description" content="Tes vins sur la carte du monde, du pays à l'appellation : zoom libre, filtres par producteur, cépage ou millésime, et fiches sans lieu à compléter.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.2.0">
+<meta name="ploc:version" content="0.3.0">
 <meta name="ploc:category" content="discovery">
 <meta name="ploc:permissions" content="read">
 <title>Carte de mes vins</title>
@@ -80,6 +80,12 @@
     .wines .name { min-width: 0; overflow-wrap: anywhere; font-family: var(--serif); font-size: 1.05rem; font-weight: 600; line-height: 1.2; }
     .wines small { display: block; margin-top: 2px; color: var(--muted); font: 400 .88rem/1.35 -apple-system, system-ui, Arial, sans-serif; }
     .wines .n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .where { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px 8px 22px; font-size: .88rem; color: var(--muted); border-left: 0; }
+    .wines li { position: relative; } .wines .where button { width: auto; flex: none; min-height: 40px; padding: 6px 12px; border-radius: 20px; background: var(--field); color: var(--text); font-weight: 500; font-size: .88rem; }
+    .wines .where button::before { display: none; }
+    dialog { width: calc(100vw - 32px); max-width: 440px; border: 0; border-radius: 22px; padding: 20px; background: var(--card); color: var(--text); } dialog::backdrop { background: rgba(11, 42, 56, .55); }
+    dialog h2 { margin: 0 0 10px; } dialog label { display: block; margin-bottom: 6px; } dialog > button { width: 100%; margin-top: 6px; } #towns { display: grid; gap: 6px; margin: 8px 0; } #towns button { text-align: left; } #townNote { margin: 8px 0; }
+    .by { display: flex; gap: 4px; padding: 4px; margin-top: 12px; border-radius: 14px; background: var(--field); } .by button { flex: 1; background: transparent; } .by button[aria-pressed="true"] { background: var(--main); }
     .banner { background: var(--card); box-shadow: inset 0 0 0 2px var(--main); border-radius: 14px; padding: 12px 14px; font-size: .95rem; }
 </style>
 </head>
@@ -87,10 +93,11 @@
     <header><h1>Carte de mes vins</h1><p id="summary" role="status">Chargement…</p></header>
     <p class="banner" id="notice" role="status" hidden></p>
     <div class="find"><input type="search" id="q" placeholder="Vin, producteur, lieu…" aria-label="Chercher un vin, un producteur ou un lieu" autocomplete="off" autocorrect="off" spellcheck="false"><button type="button" id="more" aria-expanded="false" aria-controls="filters">Filtres</button></div>
-    <div id="filters" hidden><div class="fields" id="fields"></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
+    <div id="filters" hidden><div class="fields" id="fields"></div><p style="font-weight:600;font-size:.92rem">Placer les vins selon</p><div class="by" style="margin-top:4px" role="group" aria-label="Placer les vins selon"><button type="button" id="byPlace" aria-pressed="true">L'appellation</button><button type="button" id="byMaker" aria-pressed="false">Le producteur</button></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
     <div class="chips" id="chips" role="group" aria-label="Couleur du vin"></div>
     <div class="map" id="map" hidden><svg id="svg" role="group" aria-label="Carte de tes vins"></svg><button type="button" id="all" hidden>Tout voir</button><div class="zoom"><button type="button" id="in" aria-label="Zoomer">+</button><button type="button" id="out" aria-label="Dézoomer">−</button></div></div>
     <div id="list"></div>
+    <dialog id="ask" aria-labelledby="who"><h2 id="who"></h2><label for="town">Dans quelle commune est ce producteur ?</label><input id="town" type="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Cassis, Bédoin…"><div id="towns"></div><p class="muted" id="townNote"></p><button type="button" id="forget">Oublier mon choix</button><button type="button" id="askNo">Annuler</button></dialog>
     <p class="muted" id="version" style="margin-top:28px"></p>
 
 <script>
@@ -1684,6 +1691,10 @@
                 ["cotes de gascogne, floc de gascogne, gers, armagnac", 0.106, 43.861],
                 ["condomois", 0.374, 43.972],
                 ["comte tolosan", 1.432, 43.596],
+                ["cotes du tarn, tarn", 2.115, 43.804],
+                ["cotes du lot, lot", 1.625, 44.642],
+                ["landes", -0.736, 43.812],
+                ["aveyron", 2.599, 44.288],
                 ["tursan", -0.366, 43.633],
                 ["bearn", -0.922, 43.509],
                 ["jurancon", -0.407, 43.27],
@@ -1725,8 +1736,10 @@
                 ["duche d uzes", 4.416, 44.013],
                 ["cotes du vivarais", 4.423, 44.31],
                 ["clairette de bellegarde", 4.496, 43.752],
-                ["ardeche, coteaux de l ardeche", 4.348, 44.448] ] },
-            { name: "Provence", keys: ["provence", "bouches du rhone", "var", "alpilles"], at: [6.077, 43.399], places: [
+                ["ardeche, coteaux de l ardeche", 4.348, 44.448],
+                ["vaucluse, principaute d orange, aigues", 5.163, 44.012],
+                ["drome, comtes rhodaniens, coteaux des baronnies", 5.134, 44.698] ] },
+            { name: "Provence", keys: ["provence", "bouches du rhone", "var", "alpilles", "provence alpes cote d azur", "paca"], at: [6.077, 43.399], places: [
                 ["provence, cotes de provence", 6.449, 43.401],
                 ["sainte victoire", 5.7, 43.438],
                 ["la londe", 6.242, 43.169],
@@ -1740,7 +1753,12 @@
                 ["bellet", 7.238, 43.712],
                 ["palette", 5.5, 43.491],
                 ["pierrevert", 5.722, 43.806],
-                ["mediterranee", 5.422, 43.292] ] },
+                ["mediterranee", 5.52, 43.687],
+                ["bouches du rhone", 5.23, 43.558],
+                ["var, argens, mont caume, maures", 6.217, 43.432],
+                ["alpes de haute provence", 6.145, 44.075],
+                ["alpes maritimes", 7.106, 43.847],
+                ["hautes alpes", 6.137, 44.581] ] },
             { name: "Languedoc", keys: ["languedoc", "languedoc roussillon", "pays d oc", "herault", "aude", "gard"], at: [3.231, 43.348], places: [
                 ["languedoc, pays d oc, coteaux du languedoc", 3.231, 43.348],
                 ["pic saint loup", 3.87, 43.77],
@@ -1767,6 +1785,9 @@
                 ["muscat de lunel", 4.136, 43.682],
                 ["muscat de mireval", 3.803, 43.517],
                 ["cevennes", 4.089, 44.125],
+                ["gard, pont du gard", 4.193, 44.024],
+                ["herault, pays d herault, cotes de thau, cotes de thongue", 3.424, 43.588],
+                ["aude, cite de carcassonne, hauterive", 2.334, 43.12],
                 ["aniane", 3.592, 43.683] ] },
             { name: "Roussillon", keys: ["roussillon", "pyrenees orientales"], at: [2.899, 42.696], places: [
                 ["cotes du roussillon, roussillon", 2.759, 42.643],
@@ -2229,6 +2250,77 @@
         c.places = c.regions.flatMap(r => r.places.flatMap(([names, x, y]) => names.split(", ").map(key => ({ key, id: r.name + names, region: r, at: [x, y] })))).sort(byLength);
         c.areas = c.regions.flatMap(r => r.keys.map(key => ({ key, region: r, country: c }))).sort(byLength);
     }
+    // Zones trop vastes pour dire où est le vin : c'est alors le producteur qui donne le lieu.
+    const WIDE_AREAS = new Set(("mediterranee,pays d oc,bouches du rhone,var,vaucluse,alpes de haute provence,alpes maritimes,hautes alpes,gard,herault,aude,drome,ardeche,tarn,lot,landes,aveyron,gers,provence,cotes de provence,coteaux d aix,coteaux varois,"
+        + "languedoc,corbieres,minervois,roussillon,cotes catalanes,cotes du roussillon,cotes du roussillon villages,cotes du rhone,cotes du rhone villages,ventoux,luberon,costieres de nimes,collines rhodaniennes,cevennes,corse,comte tolosan,cotes de gascogne,bergerac,gaillac,cahors,"
+        + "bordeaux,medoc,haut medoc,graves,entre deux mers,bourgogne,macon,beaujolais,beaujolais villages,chablis,champagne,alsace,alsace grand cru,cotes du jura,savoie,bugey,val de loire,touraine,anjou,muscadet,saumur,moselle,lorraine,pineau des charentes,"
+        + "barbera d asti,barbera d alba,langhe,alba,monferrato,chianti,toscana,maremma,veneto,delle venezie,amarone,prosecco,alto adige,trento,friuli,romagna,sangiovese di romagna,lambrusco,puglia,salento,salice salentino,sicilia,montepulciano d abruzzo,verdicchio,marche,umbria,sannio,isola dei nuraghi,cannonau,"
+        + "castilla y leon,cava,penedes,rioja,ribera del duero,alentejo,douro,vinho verde,lisboa,tejo,pfalz,rheinhessen,mosel,burgenland,mendoza,napa valley,sonoma").split(","));
+    const isWide = place => place.id.slice(place.region.name.length).split(", ").some(key => WIDE_AREAS.has(key));
+    const far = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111;      // en km
+    // Producteurs dont l'adresse a été vérifiée, quand la fiche PLOC ne la donne pas : [mots du nom, longitude, latitude, commune].
+    const MAKERS = [["demazet", 4.91, 43.93, "Morières-lès-Avignon"], ["fontcreuse", 5.55, 43.22, "Cassis"], ["vignerons du mont ventoux", 5.18, 44.12, "Bédoin"]];
+    /** Le producteur : { at, town, from } d'après ton choix, sa fiche PLOC, la liste vérifiée ou un lieu cité dans son nom. */
+    function makerOf(w, spot) {
+        const mine = placed[makerKey(w)];
+        if (mine) return { at: [mine[0], mine[1]], town: mine[2], from: "toi" };
+        const o = w.maker;
+        if (o && Math.abs(o.latitude) > 1 && typeof o.longitude === "number") return { at: [o.longitude, o.latitude], town: repair(o.city || ""), from: "fiche" };
+        if (o?.city) { const t = findTown(o.city, o.postalCode); if (t) return { at: [t.x, t.y], town: t.name, from: "fiche" }; }
+        const names = words(w.owner) + words(w.name), sure = MAKERS.find(m => names.includes(" " + m[0] + " "));
+        if (sure) return { at: [sure[1], sure[2]], town: sure[3], from: "liste" };
+        const hint = spot?.country.places.find(p => p.key.length > 5 && names.includes(" " + p.key + " ") && p !== spot.place && far(p.at, spot.place?.at || spot.region?.at || p.at) < 250);
+        return hint ? { at: hint.at, town: hint.region.name === spot.region?.name ? "" : hint.region.name, from: "nom", place: hint } : null;
+    }
+    const makerKey = w => fold(w.owner || w.name);
+    /** Le lieu d'un vin. exact : faux quand seule une zone large est connue. */
+    function settleSpot(w) {
+        const spot = locate(w), maker = makerOf(w, spot);
+        if (!spot) {
+            if (!maker || (w.country && !COUNTRIES.some(c => c.keys.includes(fold(w.country))))) return null;
+            const near = nearest(maker.at);
+            return near && { ...near, place: null, point: maker, exact: true };
+        }
+        const wide = !spot.place || isWide(spot.place), base = spot.place?.at || spot.region?.at || spot.country.at;
+        // Le producteur prend la main sur une zone large ; ailleurs il doit être voisin, un négociant peut être loin de ses vignes.
+        const reach = maker?.from === "toi" ? 1e5 : !spot.region ? 900 : wide ? 260 : byMaker ? 1e5 : 0;
+        if (!maker || far(maker.at, base) > reach) return { ...spot, point: null, exact: !wide };
+        const near = nearest(maker.at);
+        return { country: near?.country || spot.country, region: near?.region || spot.region, place: spot.place, point: maker, exact: true };
+    }
+    /** La région viticole la plus proche d'un point. */
+    function nearest(at) {
+        let best = null, least = 200;
+        for (const country of COUNTRIES) for (const p of country.places) { const d = far(p.at, at); if (d < least) { least = d; best = { country, region: p.region }; } }
+        return best;
+    }
+
+    // ---- Les communes ----  Fichier voisin, lu seulement s'il faut chercher une ville.
+    let towns = null;
+    async function loadTowns() {
+        if (towns) return towns;
+        const answer = await fetch(new URL("communes.txt", location.href));
+        if (!answer.ok) throw new Error("La liste des communes (communes.txt) n'est pas en ligne à côté de la carte.");
+        const list = [];
+        for (const line of (await answer.text()).split("\n")) {
+            const [code, items] = line.split("|");
+            if (items) for (const item of items.split(";")) { const [name, x, y] = item.split(","); list.push({ name, x: +x, y: +y, code, text: words(name) }); }
+        }
+        return towns = list;
+    }
+    /** La ville d'une adresse ; le code postal départage les homonymes. */
+    function findTown(city, postal) {
+        if (!towns) return null;
+        const bare = s => words(s).replace(/ cedex.*/, " ").replace(/^ (le|la|les|l) /, " "), text = bare(repair(city)), zip = String(postal || "").trim();
+        const found = towns.filter(t => bare(t.name) === text), code = zip.startsWith("20") ? ["2A", "2B"] : [zip.slice(0, 2)];
+        const same = zip.length === 5 ? found.filter(t => code.includes(t.code)) : [];
+        return same[0] || (found.length === 1 ? found[0] : null);
+    }
+
+    // Lieux choisis par l'utilisateur : producteur -> [longitude, latitude, commune]. Gardés par la mini-app, rien n'est écrit dans la cave.
+    const KEEP = "carte-des-vins.producteurs";
+    let placed = {}, byMaker = false;
+    async function keep() { if (inPloc) await sdk.storage.set(KEEP, placed); }
     /** { country, region, place }, du plus large au plus précis, ou null si la fiche n'en dit pas assez. */
     function locate(w) {
         const inside = (list, text) => list.find(p => text.includes(" " + p.key + " "));
@@ -2267,14 +2359,19 @@
                 id: w.id, name: repair([w.name || "Sans nom", w.cuvee].filter(Boolean).join(" · ")), vintage: w.vintage || 0, bottles: w.bottles, color: about("color"), appellation: about("appellation"),
                 region: about("region") || repair(area?.name || ""), country: about("country") || repair(land?.name || ""), hex: inPloc ? link("color")?.hex : "", cl: volume > 0 ? Math.round(volume * 1000) / 10 : 75
             };
-            wine.owner = about("owner");
+            wine.owner = about("owner").trim();
+            wine.maker = inPloc ? link("owner") : null;
             wine.grapes = [...new Set(String(w.grapes || "").split(/[,;|]/).map(g => repair(names.get("grape" + g.trim())?.name || g).replace(/\d+([.,]\d+)? *%?/g, "").trim()).filter(Boolean))];
             wine.text = words([wine.name, wine.vintage || "", wine.owner, wine.appellation, wine.region, wine.country, wine.grapes.join(" ")].join(" "));
             wine.family = familyOf(wine);
-            wine.spot = locate(wine);
             return wine;
         });
+        if (inPloc) try { placed = await sdk.storage.get(KEEP, {}) || {}; } catch (e) { placed = {}; }
+        if (wines.some(w => w.maker?.city && !(Math.abs(w.maker.latitude) > 1))) try { await loadTowns(); } catch (e) { /* on se passe des adresses */ }
+        settleAll();
     }
+
+    function settleAll() { for (const w of wines) w.spot = settleSpot(w); }
 
     // ---- Les filtres ----
     const FILTERS = [["owner", "Producteur", w => [w.owner]], ["appellation", "Appellation", w => [w.appellation]], ["grape", "Cépage", w => w.grapes], ["vintage", "Millésime", w => [w.vintage ? String(w.vintage) : ""]], ["country", "Pays", w => [w.spot?.country.name || w.country]]];
@@ -2329,8 +2426,13 @@
         const { country, region, place } = w.spot;
         if (level === 0) return { key: country.name, name: country.name, at: country.at };
         if (!region) return { key: country.name, name: level === 2 && w.appellation || country.name + ", région à préciser", at: country.at };
+        const point = w.spot.point;
+        if (level === 2 && point) {
+            const what = point.town || w.owner || w.name, label = w.appellation || w.region;
+            return { key: "p" + point.at + "|" + fold(label), name: label && fold(label) !== fold(what) ? label + ", " + what : what, at: point.at };
+        }
         if (level === 1) return { key: region.name, name: region.name, at: region.at };
-        return place ? { key: place.id, name: w.appellation || region.name, at: place.at } : { key: region.name + fold(w.appellation), name: w.appellation || region.name + ", appellation à préciser", at: region.at };
+        return place ? { key: place.id, name: (w.spot.exact ? "" : "≈ ") + (w.appellation || region.name), at: place.at } : { key: region.name + fold(w.appellation), name: "≈ " + (w.appellation || region.name + ", appellation à préciser"), at: region.at };
     }
     function groups(level) {
         const map = new Map();
@@ -2514,9 +2616,39 @@
             b.append(name, el("span", "n", String(w.bottles)));
             b.setAttribute("aria-label", name.textContent + ", " + plural(w.bottles, "bouteille", "bouteilles") + ", ouvrir la fiche");
             b.addEventListener("click", () => inPloc ? sdk.ui.openWine({ id: w.id }) : note("Démo : dans PLOC, ce bouton ouvre la fiche du vin."));
-            li.append(b); ul.append(li);
+            li.append(b);
+            if (w.spot?.point || w.spot && !w.spot.exact || !w.spot) {
+                const p = w.spot?.point, line = el("div", "where"), change = el("button", "", p ? "Modifier" : "Situer le producteur");
+                line.append(el("span", "", p ? (p.from === "nom" ? "Situé d'après son nom" : "Situé chez le producteur" + (p.town ? ", " + p.town : "")) : w.spot ? "Zone large, position approximative" : "Lieu inconnu"), change);
+                change.type = "button"; change.addEventListener("click", () => askPlace(w));
+                li.append(line);
+            }
+            ul.append(li);
         }
         return ul;
+    }
+    /** Demande la commune d'un producteur, et la garde pour tous ses vins. */
+    async function askPlace(w) {
+        const who = w.owner || w.name;
+        $("who").textContent = who;
+        $("town").value = ""; $("towns").replaceChildren(); $("townNote").textContent = "Chargement des communes…";
+        $("forget").hidden = !placed[makerKey(w)];
+        $("ask").showModal();
+        const done = async value => {
+            if (value) placed[makerKey(w)] = value; else delete placed[makerKey(w)];
+            $("ask").close();
+            settleAll(); refresh();
+            try { await keep(); } catch (e) { note("Le lieu n'a pas pu être gardé : " + e.message); }
+        };
+        $("forget").onclick = () => done(null);
+        try { await loadTowns(); $("townNote").textContent = "France viticole et Italie. Ce lieu vaudra pour tous les vins de ce producteur."; } catch (e) { $("townNote").textContent = e.message; return; }
+        const search = () => {
+            const q = words($("town").value).trim(), hits = q.length < 2 ? [] : towns.filter(t => t.text.includes(" " + q)).sort((a, b) => a.name.length - b.name.length).slice(0, 8);
+            $("towns").replaceChildren(...hits.map(t => { const b = el("button", "", t.name + " (" + t.code.replace("IT ", "Italie, ") + ")"); b.type = "button"; b.addEventListener("click", () => done([t.x, t.y, t.name])); return b; }));
+            if (q.length >= 2 && !hits.length) $("townNote").textContent = "Aucune commune trouvée.";
+        };
+        $("town").oninput = search;
+        search();
     }
     function heading(title, list, key) {
         const h = el("div", "place", title);
@@ -2537,7 +2669,7 @@
     }
     /** Sous la carte : ce qu'elle montre en ce moment, puis les fiches sans lieu. */
     function show() {
-        const all = shown(), placed = all.filter(w => w.spot), lost = all.filter(w => !w.spot), out = [], level = levelOf(view.k), whole = home();
+        const all = shown(), found = all.filter(w => w.spot), lost = all.filter(w => !w.spot), out = [], level = levelOf(view.k), whole = home();
         const seen = groups(level).filter(g => Math.abs(px(g.at[0]) - view.x) * view.k < WIDE / 2 && Math.abs(py(g.at[1]) - view.y) * view.k < HIGH / 2);
         $("all").hidden = Math.abs(whole.k / view.k - 1) < .02 && Math.hypot(whole.x - view.x, whole.y - view.y) * view.k < 3;
         if (level === 2) for (const g of seen) out.push(heading(g.name, g.wines, g.key), wineList(g.wines));
@@ -2557,10 +2689,10 @@
             out.push(el("h2", "", level ? "Régions" : "Pays"), ul);
         }
         if (!all.length) out.push(el("p", "card", wines.length ? "Aucun vin avec ces filtres." : "Aucun vin en stock dans PLOC."));
-        else if (placed.length && !seen.length) out.push(el("p", "card", "Aucun de tes vins dans cette partie du monde. « Tout voir » te ramène à eux."));
+        else if (found.length && !seen.length) out.push(el("p", "card", "Aucun de tes vins dans cette partie du monde. « Tout voir » te ramène à eux."));
         if (lost.length) out.push(el("h2", "", "À situer"), el("p", "muted", "Ces fiches n'indiquent pas de lieu que la carte connaît. Touche un vin pour compléter sa région ou son appellation dans PLOC."), wineList(lost));
         $("list").replaceChildren(...out);
-        $("summary").textContent = all.length ? plural(sum(placed), "bouteille placée", "bouteilles placées") + " sur " + sum(all) : "Aucun vin";
+        $("summary").textContent = all.length ? plural(sum(found), "bouteille placée", "bouteilles placées") + " sur " + sum(all) : "Aucun vin";
     }
     function note(text) { $("notice").textContent = text; $("notice").hidden = !text; }
 
@@ -2604,6 +2736,12 @@
         $("in").addEventListener("click", () => fly(zoomAt(view, 1.8, WIDE / 2, HIGH / 2)));
         $("out").addEventListener("click", () => fly(zoomAt(view, 1 / 1.8, WIDE / 2, HIGH / 2)));
         $("all").addEventListener("click", () => fly(home()));
+        $("askNo").addEventListener("click", () => $("ask").close());
+        for (const id of ["byPlace", "byMaker"]) $(id).addEventListener("click", () => {
+            byMaker = id === "byMaker";
+            for (const x of ["byPlace", "byMaker"]) $(x).setAttribute("aria-pressed", String((x === "byMaker") === byMaker));
+            settleAll(); refresh();
+        });
         $("more").addEventListener("click", () => { $("filters").hidden = !$("filters").hidden; $("more").setAttribute("aria-expanded", String(!$("filters").hidden)); });
         $("clear").addEventListener("click", () => { for (const key in chosen) delete chosen[key]; refresh(); });
         $("q").addEventListener("input", () => { query = fold($("q").value).split(" ").filter(Boolean); refresh(); });
