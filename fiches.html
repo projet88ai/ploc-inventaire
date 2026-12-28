@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="label">
 <meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.5.0">
+<meta name="ploc:version" content="0.6.0">
 <meta name="ploc:category" content="organization">
 <meta name="ploc:permissions" content="write">
 <title>Compléter mes fiches</title>
@@ -37,8 +37,6 @@
 
     .top { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
     .top p { margin: 0; text-align: right; font-size: .95rem; line-height: 1.3; color: var(--muted); }
-    .level { height: 10px; border-radius: 5px; background: var(--card); overflow: hidden; margin-bottom: 16px; }
-    .level i { display: block; height: 100%; background: var(--main); border-radius: 5px; transition: width .5s; }
     #notice { background: var(--card); border-left: 5px solid var(--main); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 
     .pick { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
@@ -84,25 +82,31 @@
     .caves > * + * { margin-top: 8px; } .caves .pair2 { display: flex; gap: 8px; } .caves .pair2 button { flex: 1; } .caves .pair2 button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } .caves input[type=search] { width: 100%; }
     .caves .names { max-height: 300px; overflow: auto; } .caves .names label { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-size: 1rem; font-weight: 400; color: var(--text); } .caves .names input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); } .caves .names span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
     #cavesBox { margin-bottom: 12px; } #cavesBox summary { cursor: pointer; font-weight: 600; min-height: 28px; } .wines em small { display: block; }
+    .hero { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: center; } .hero svg { width: 112px; height: 112px; display: block; transform: rotate(-90deg); } .hero circle { fill: none; stroke-width: 11; stroke: var(--field); } .hero circle + circle { stroke: var(--main); stroke-linecap: round; transition: stroke-dashoffset .6s; }
+    .ring { position: relative; } .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .hero h1 { font-size: 1.45rem; margin-bottom: 6px; } .hero p { margin: 0; color: var(--muted); font-size: .95rem; line-height: 1.35; } #start { width: 100%; margin-top: 14px; min-height: 50px; }
+    .gaps button { width: 100%; background: transparent; border-radius: 12px; padding: 8px 10px; margin: 0 -10px; width: calc(100% + 20px); font-weight: 400; text-align: left; } .gaps button[aria-pressed="true"] { background: var(--field); box-shadow: inset 0 0 0 2px var(--main); } .gaps button span { display: flex; justify-content: space-between; gap: 10px; } .gaps b { font-weight: 600; } .gaps em { font-style: normal; color: var(--muted); font-size: .92rem; font-variant-numeric: tabular-nums; }
+    .stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); margin-top: 5px; } .stack i { display: block; height: 100%; background: var(--main); } .stack i + i { background: var(--ready); }
+    .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; color: var(--muted); margin: 0 0 6px; } .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--main); } .key span:nth-child(2)::before { background: var(--ready); } .key span:nth-child(3)::before { background: var(--line); box-shadow: inset 0 0 0 1px var(--muted); }
+    :root { --ready: #0a6688; } @media (prefers-color-scheme: dark) { :root { --ready: #2b7fa3; } } .gaps #moreGaps { margin-top: 6px; text-align: center; color: var(--accent); font-weight: 600; } summary { cursor: pointer; font-weight: 600; min-height: 28px; } .card > summary + * { margin-top: 10px; } .wines .stack { height: 6px; margin: 6px 0 4px; max-width: 170px; } .turn { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .turn span { color: var(--muted); font-size: .92rem; } .turn + .stack { margin: 10px 0 0; background: var(--card); }
 </style>
 </head>
 <body>
     <div id="notice" role="status" hidden></div>
     <main id="home">
-        <div class="top"><h1 id="score">Mes fiches</h1><p id="summary">Lecture de la cave…</p></div>
-        <div class="level" aria-hidden="true"><i id="level" style="width:0"></i></div>
+        <section class="card"><div class="hero"><div class="ring"><svg viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="49"/><circle id="ring" cx="56" cy="56" r="49" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="score">…</b></div><div><h1>Mes fiches</h1><p id="summary">Lecture de la cave…</p></div></div><button type="button" class="main" id="start" hidden></button></section>
+        <section class="card gaps" id="gapsBox" hidden><h2>Ce qui manque</h2><p class="key"><span>Rempli</span><span>Proposé</span><span>À chercher</span></p><div id="gaps"></div><button type="button" id="moreGaps"></button></section>
         <details class="card" id="cavesBox" hidden><summary id="cavesNow"></summary><label style="display:block;margin-top:10px"><b>Appellation</b><select id="area" style="margin-top:4px"></select></label><div id="cavesPart"><p style="margin:12px 0 4px"><b>Caves et casiers</b></p><div id="caves"></div></div></details>
-        <section class="card" id="bulk" hidden>
-            <h2>Compléter d'un coup</h2>
+        <details class="card" id="bulk" hidden>
+            <summary id="bulkNow"></summary>
             <p class="muted">Seules les cases vides et les erreurs repérées changent. Ce qui est à vérifier se règle fiche par fiche.</p>
             <div id="kinds"></div>
             <button type="button" class="main" id="bulkGo"></button>
-        </section>
+        </details>
         <section class="card" id="report" hidden><h2 id="reportTitle"></h2><ul id="reportList"></ul><div class="row" style="margin-top:12px"><button type="button" id="reportHide">Fermer</button><button type="button" id="reportCopy">Copier la liste</button></div></section>
         <button type="button" id="undo" hidden style="width:100%;margin-bottom:12px"></button>
         <input type="search" id="find" placeholder="Chercher une fiche" aria-label="Chercher une fiche" autocomplete="off">
         <div class="chips" id="chips"></div>
-        <button type="button" id="walk" hidden>Classer par casier</button>
+        <button type="button" id="walk" hidden>Dans l'ordre des casiers</button>
         <ul class="wines" id="wines"></ul>
         <button type="button" id="more" hidden>Voir plus de fiches</button>
         <p class="muted" style="margin-top:18px">Les propositions viennent des domaines, de guides et de marchands, de tes autres fiches, ou de repères généraux par appellation. L'étiquette a toujours raison. <span id="version"></span></p>
@@ -532,12 +536,13 @@
     function renderHome() {
         const all = stock(), need = all.reduce((n, w) => n + w.need.length, 0), empty = all.reduce((n, w) => n + w.empty.length, 0);
         const rate = need ? Math.floor((need - empty) * 100 / need) : 100;
-        $("score").textContent = "Fiches à " + rate + "\u00a0%";
+        $("score").textContent = rate + "\u00a0%"; $("ring").setAttribute("stroke-dashoffset", String(100 - rate));
         $("summary").textContent = plural(all.length, "fiche", "fiches") + (caves || area ? " avec ces filtres, " : " en stock, ") + plural(empty, "case vide", "cases vides");
-        $("level").style.width = rate + "%";
+        drawGaps(all);
         const n = { 0: 0, 1: 0, 2: 0, 3: 0 };
         for (const w of all) for (const p of Object.values(w.p)) n[p.sure]++;
         $("bulk").hidden = !(n[0] + n[1] + n[3]);
+        $("bulkNow").textContent = "Compléter d'un coup : " + plural(n[0] + n[1] + n[3], "info proposée", "infos proposées");
         const texts = { 0: ["Sûres", "Trouvées pour ce vin, ou évidentes d'après la fiche"], 1: ["Probables", "Autre millésime du même vin, ou source moins précise"], 3: ["Repères de garde, de température et de prix", "Moyennes par appellation, à affiner"] };
         $("kinds").replaceChildren(...[0, 1, 3].filter(k => n[k]).map(k => {
             const line = el("label", "pick"), box = el("input"), text = el("span");
@@ -553,7 +558,7 @@
         $("undo").hidden = !last.length;
         $("undo").textContent = "Annuler le dernier enregistrement (" + plural(last.length, "fiche", "fiches") + ")";
         $("chips").replaceChildren(...Object.entries(FILTERS).filter(([key]) => key !== "photo" || seesPhotos).map(([key, [title, test]]) => {
-            const b = button(title + " " + wines.filter(w => test(w) && kept(w)).length, () => { filter = key; shown = 40; renderHome(); });
+            const b = button(title + " " + wines.filter(w => test(w) && kept(w) && lacks(w)).length, () => { filter = key; shown = 40; renderHome(); });
             b.setAttribute("aria-pressed", filter === key);
             return b;
         }));
@@ -562,26 +567,45 @@
         $("walk").hidden = !places.size; $("walk").setAttribute("aria-pressed", String(walk));
         renderList();
     }
+    // What is missing, field by field. Touching one keeps only the sheets where it is empty.
+    let gap = "", allGaps = false;
+    function drawGaps(all) {
+        const rows = WANTED.filter(f => f !== "photo" || seesPhotos).map(f => { const l = all.filter(w => w.need.includes(f)), empty = l.filter(w => w.empty.includes(f)); return { f, total: l.length, empty: empty.length, ready: empty.filter(w => w.p[f]).length }; }).filter(x => x.empty || x.f === gap).sort((a, b) => b.empty - a.empty);
+        const seen = rows.filter((x, i) => allGaps || i < 5 || x.f === gap);
+        $("gapsBox").hidden = !rows.length;
+        $("gaps").replaceChildren(...seen.map(x => {
+            const b = button("", () => { gap = gap === x.f ? "" : x.f; filter = "todo"; $("find").value = ""; shown = 40; renderHome(); }), top = el("span"), bar = el("div", "stack"), full_ = el("i"), ready = el("i");
+            full_.style.width = (x.total - x.empty) / x.total * 100 + "%"; ready.style.width = x.ready / x.total * 100 + "%"; bar.append(full_, ready);
+            top.append(el("b", "", TITLE[x.f]), el("em", "", x.empty ? plural(x.empty, "fiche", "fiches") + (x.ready ? ", " + plural(x.ready, "proposée", "proposées") : "") : "complet"));
+            b.setAttribute("aria-pressed", String(gap === x.f)); b.append(top, bar); return b;
+        }));
+        $("moreGaps").hidden = rows.length <= 5; $("moreGaps").textContent = allGaps ? "Voir moins" : "Voir les " + (rows.length - 5) + " autres";
+    }
+    $("moreGaps").onclick = () => { allGaps = !allGaps; renderHome(); };
+    const lacks = w => !gap || w.bottles > 0 && w.empty.includes(gap);
     function bulkLabel() {
         const jobs = bulkJobs(), n = jobs.reduce((s, j) => s + Object.keys(j[1]).length, 0);
         $("bulkGo").disabled = !n;
         $("bulkGo").textContent = n ? "Enregistrer " + plural(n, "info", "infos") + " dans " + plural(jobs.length, "fiche", "fiches") : "Choisis ce que tu veux compléter";
     }
     // Sorted by place, the list follows the racks: one trip through the cellar is enough.
-    let walk = false;
+    let walk = true;
     const queue = () => {
         const order = new Map([...places.values()].flat().sort((a, b) => rackOrder(a.rack, b.rack) || a.row - b.row || a.column - b.column).map((p, i) => [p, i])), step = w => order.get(spotsOf(w)[0]) ?? 1e9;
         const words = fold($("find").value).split(" ").filter(Boolean);
-        return wines.filter(w => kept(w) && (words.length ? words.every(x => fold(Object.values(w.v).join(" ")).includes(x)) : FILTERS[filter][1](w)))
+        return wines.filter(w => kept(w) && (words.length || lacks(w)) && (words.length ? words.every(x => fold(Object.values(w.v).join(" ")).includes(x)) : FILTERS[filter][1](w)))
             .sort((a, b) => (walk ? step(a) - step(b) : 0) || (count(b) > 0) - (count(a) > 0) || b.bottles - a.bottles || a.v.name.localeCompare(b.v.name, "fr") || a.v.vintage - b.v.vintage);
     };
     const full = w => w.v.name + (w.v.vintage ? " " + w.v.vintage : "");
     function renderList() {
         const list = queue();
+        const todo = list.filter(w => count(w) || w.empty.length);
+        $("start").hidden = !todo.length; $("start").textContent = (gap ? TITLE[gap] + " : " : "") + (todo.length > 1 ? (gap ? "faire" : "Compléter") + " les " + todo.length + " fiches à la suite" : (gap ? "faire" : "Compléter") + " la fiche");
         $("wines").replaceChildren(...list.slice(0, shown).map(w => {
-            const li = el("li"), b = button("", () => open(w.id)), text = el("div"), left = w.empty.filter(k => !w.p[k]);
+            const li = el("li"), b = button("", () => open(w.id)), text = el("div"), left = w.empty.filter(k => !w.p[k]), bar = el("div", "stack"), done = el("i"), ready = el("i");
+            done.style.width = (w.need.length - w.empty.length) / w.need.length * 100 + "%"; ready.style.width = (w.empty.length - left.length) / w.need.length * 100 + "%"; bar.append(done, ready);
             if (/^#[0-9a-f]{6}$/i.test(w.hex)) b.style.setProperty("--robe", w.hex);
-            text.append(el("div", "name", full(w) + (/^(bouteille)?$/.test(fold(w.v.format)) ? "" : " (" + w.v.format + ")")), el("small", "", [count(w) ? plural(count(w), "proposition", "propositions") : "", left.length ? "reste " + left.map(k => TITLE[k].toLowerCase()).join(", ") : ""].filter(Boolean).join(" ; ") || "Fiche complète"));
+            text.append(el("div", "name", full(w) + (/^(bouteille)?$/.test(fold(w.v.format)) ? "" : " (" + w.v.format + ")")), bar, el("small", "", w.empty.length ? "Manque " + (w.empty.length > 3 ? w.empty.length + " infos" : w.empty.map(k => TITLE[k].toLowerCase()).join(", ")) : count(w) ? plural(count(w), "correction proposée", "corrections proposées") : "Fiche complète"));
             if (placeOf(w)) text.append(el("small", "spot", placeOf(w)));
             const em = el("em", "", w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : "");
             if (w.bottles && w.v.price) em.append(el("small", "", (digits(w.v.price) * w.bottles).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })));
@@ -698,7 +722,8 @@
             rows[field] = { check, read };
             return node;
         }
-        const parts = [], given = ORDER.filter(f => w.p[f]), blank = w.empty.filter(f => !w.p[f] && f !== "photo");
+        const first = l => gap && l.includes(gap) ? [gap, ...l.filter(f => f !== gap)] : l;
+        const parts = [], given = first(ORDER.filter(f => w.p[f])), blank = first(w.empty.filter(f => !w.p[f] && f !== "photo"));
         if (given.length) { const c = el("section", "card"); c.append(...given.map(line)); parts.push(c); }
         if (blank.length) {
             const c = el("section", "card"); c.append(el("h2", "", "Encore vides"));
@@ -709,7 +734,7 @@
         }
         if (!parts.length && w.photo) parts.push(el("p", "card", "Cette fiche est complète."));
 
-        const after = () => { const i = trail.indexOf(id); return trail.slice(i + 1).find(x => { const n = wines.find(y => y.id === x); return n && (count(n) || n.empty.length); }); };
+        const after = () => { const i = trail.indexOf(id); return trail.slice(i + 1).find(x => { const n = wines.find(y => y.id === x); return n && (gap ? n.empty.includes(gap) : count(n) || n.empty.length); }); };
         const next = () => { const to = after(); if (to) open(to); else home(); };
         async function save() {
             const wanted = {};
@@ -728,7 +753,12 @@
         const bar = el("div", "bar"), foot = el("div", "row");
         foot.append(button("Passer", () => { say(""); next(); })); if (given.length || blank.length) foot.append(go);
         bar.append(foot);
-        box.replaceChildren(button("‹ Toutes les fiches", () => { say(""); home(); }), head, shot, ...parts, bar);
+        const turn = el("div", "turn"), at = trail.indexOf(id) + 1, track = el("div", "stack"), part = el("i");
+        part.style.width = at / Math.max(1, trail.length) * 100 + "%"; track.append(part);
+        turn.append(button("‹ Mes fiches", () => { say(""); home(); }), el("span", "", at ? "Fiche " + at + " sur " + trail.length : ""));
+        // The photo comes first only when photos are what is being done.
+        if (gap && blank.includes(gap) && parts.length > 1) parts.reverse();
+        box.replaceChildren(turn, ...(trail.length > 1 ? [track] : []), head, ...(gap === "photo" ? [shot, ...parts] : [...parts, shot]), bar);
         label();
         if (!same) { say(""); scrollTo(0, 0); check(id).catch(() => {}); }
     }
@@ -746,7 +776,11 @@
             zone.replaceChildren(img, rowOf(button("Autre photo", () => zone.replaceChildren()), button("Ajouter cette photo", () => run(async () => {
                 if (!await ask("Ajouter cette photo à la fiche « " + full(w) + " » dans PLOC ?", "Ajouter")) return;
                 await addPhoto(w.id, src);
-                small.delete(w.id); w.photo = true; think(); open(w.id, true); say("Photo ajoutée.");
+                small.delete(w.id); w.photo = true; think();
+                if (gap !== "photo") { open(w.id, true); return say("Photo ajoutée."); }
+                const to = trail.slice(trail.indexOf(w.id) + 1).find(x => { const n = wines.find(y => y.id === x); return n && !n.photo; });
+                if (to) open(to); else home();
+                say(full(w) + " : photo ajoutée.");
             }), "main")));
         };
         const pick = el("label", "file", "Prendre ou choisir une photo"), file = el("input"); file.type = "file"; file.accept = "image/*"; pick.append(file);
@@ -772,14 +806,15 @@ const what = full(w) + " " + (w.v.cuvee && !fold(w.v.name).includes(fold(w.v.cuv
             if (!data) throw new Error("PLOC n'a pas pu télécharger cette image. Enregistre-la dans tes photos, puis choisis-la ici");
             look(await shrink("data:image/" + (data.startsWith("iVBOR") ? "png" : data.startsWith("UklG") ? "webp" : "jpeg") + ";base64," + data, 1400));
         });
-        const actions = rowOf(pick, google, vivino, paste), first = n => fold(n).replace(/\b(19|20)\d\d\b/g, "").trim();
+        const actions = rowOf(pick), web = el("details"), first = n => fold(n).replace(/\b(19|20)\d\d\b/g, "").trim();
         const twin = wines.filter(o => o !== w && o.photo && o.v.owner && first(o.v.name) === first(w.v.name) && o.v.color === w.v.color).sort((a, b) => (b.v.cuvee === w.v.cuvee) - (a.v.cuvee === w.v.cuvee) || Math.abs(a.v.vintage - w.v.vintage) - Math.abs(b.v.vintage - w.v.vintage))[0];
         if (twin) actions.append(button("Reprendre celle de " + full(twin) + (twin.v.cuvee ? ", " + twin.v.cuvee : ""), () => run(async () => { const src = await readPhoto(twin.id); if (!src) throw new Error("Cette photo ne se lit pas"); look(await shrink(src, 1400)); })));
-        box.replaceChildren(el("h2", "", "Pas encore de photo"), actions, address, zone); address.style.marginTop = "8px"; box.hidden = false;
+        box.replaceChildren(el("h2", "", "Pas encore de photo"), actions, web, zone); web.style.marginTop = "12px"; web.append(el("summary", "", "Chercher l'image sur internet"), rowOf(google, vivino, paste), address); address.style.marginTop = "8px"; web.children[1].style.marginTop = "8px"; box.hidden = false;
     }
     const rowOf = (...nodes) => { const n = el("div", "row"); n.append(...nodes); return n; };
     function home() { now = null; $("sheet").hidden = true; $("sheet").replaceChildren(); $("home").hidden = false; renderHome(); scrollTo(0, 0); }
 
+    $("start").onclick = () => { const first = queue().find(w => count(w) || w.empty.length); if (first) open(first.id); };
     $("walk").onclick = () => { walk = !walk; shown = 40; renderHome(); };
     $("bulkGo").onclick = () => run(async () => {
         const jobs = bulkJobs(), n = jobs.reduce((s, j) => s + Object.keys(j[1]).length, 0);
