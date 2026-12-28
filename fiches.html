@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="label">
 <meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.7.0">
+<meta name="ploc:version" content="0.7.1">
 <meta name="ploc:category" content="organization">
 <meta name="ploc:permissions" content="write">
 <title>Compléter mes fiches</title>
@@ -91,7 +91,7 @@
     #notice { position: sticky; top: 8px; z-index: 5; box-shadow: 0 6px 20px rgb(6 20 28 / .16); }
     .label { display: block; width: 100%; height: 250px; padding: 0; margin: 0 0 12px; border-radius: 18px; overflow: hidden; background: var(--card); } .label img { width: 100%; height: 100%; object-fit: contain; display: block; } .label.wait { display: grid; place-items: center; color: var(--muted); }
     #big { width: calc(100vw - 16px); max-width: 640px; padding: 10px; } #bigBox { overflow: auto; max-height: 72vh; border-radius: 12px; -webkit-overflow-scrolling: touch; } #bigBox img { display: block; width: 100%; } #bigBox.near img { width: 260%; max-width: none; } #big .row { margin-top: 10px; }
-    .who { margin: 0 0 12px; } .who .name { font-size: 1.35rem; margin-bottom: 3px; } #sheet .turn { margin-top: 0; } #sheet .turn + .stack { margin-bottom: 14px; }
+    .who { margin: 0 0 12px; padding-left: 18px; position: relative; } .who::before { content: ""; position: absolute; inset: 2px auto 2px 0; width: 8px; border-radius: 4px; background: var(--robe, var(--line)); } .who .name { font-size: 1.35rem; margin-bottom: 3px; } #sheet .turn { margin-top: 0; } #sheet .turn + .stack { margin-bottom: 14px; }
     .q { padding: 14px 0; border-top: 1px solid var(--line); } .q:first-of-type { border-top: 0; padding-top: 0; } .q:last-child { padding-bottom: 0; } .q header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; } .q label { font-weight: 700; } .q .why { font-size: .92rem; color: var(--muted); margin: 8px 0 0; overflow-wrap: anywhere; } .q .why s { color: var(--text); }
     .q input, .q select { min-height: 48px; } .q.full > input, .q.full > select, .q.full .span input { box-shadow: inset 0 0 0 2px var(--main); } .alone .q label { font-size: 1.2rem; }
     .picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .picks button { border-radius: 24px; min-height: 46px; padding: 8px 16px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--main); font-weight: 600; } .picks button[aria-pressed="true"] { background: var(--main); color: var(--on); } .picks small { display: block; font-weight: 400; font-size: .78rem; color: var(--muted); } .picks button[aria-pressed="true"] small { color: var(--on); }
@@ -762,7 +762,7 @@
         const fields = [...ORDER.filter(f => w.p[f]), ...w.empty.filter(f => !w.p[f] && f !== "photo")], alone = !whole && gap && gap !== "photo" && fields.includes(gap);
         const asked = alone ? [gap] : gap ? [...fields.filter(f => f === gap), ...fields.filter(f => f !== gap)] : fields;
 
-        const about = el("div", "who"); about.append(el("div", "name", full(w)), el("div", "muted", [v.color, v.appellation || v.region, v.owner, w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : "sans stock"].filter(Boolean).join(", ")));
+        const about = el("div", "who"); if (/^#[0-9a-f]{6}$/i.test(w.hex)) about.style.setProperty("--robe", w.hex); about.append(el("div", "name", full(w)), el("div", "muted", [v.color, v.appellation || v.region, v.owner, w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : "sans stock"].filter(Boolean).join(", ")));
         if (placeOf(w)) about.append(el("div", "spot", placeOf(w)));
         // The label is right there: the degree or the grapes are often written on it.
         const label = button("", () => { $("bigBox").classList.remove("near"); $("bigNear").textContent = "Agrandir"; $("big").showModal(); }, "label wait"), shot = el("section", "card"); shot.hidden = true; label.hidden = !w.photo;

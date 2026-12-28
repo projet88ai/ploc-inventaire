@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="stats">
 <meta name="description" content="Combien de bouteilles et pour quel montant, par tranche de prix, par année limite pour les boire, par cave et par appellation.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.3.0">
+<meta name="ploc:version" content="0.4.0">
 <meta name="ploc:category" content="dashboard">
 <meta name="ploc:permissions" content="read">
 <title>État de ma cave</title>
@@ -49,7 +49,7 @@
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 4.2em 5.6em; gap: 2px 10px; align-items: baseline; width: 100%; text-align: left; font-variant-numeric: tabular-nums; } .grid > :nth-child(2), .grid > :nth-child(3) { text-align: right; }
     .head { color: var(--muted); font-size: .88rem; padding-bottom: 8px; } .slice { border-top: 1px solid var(--line); } .slice > button { background: transparent; border-radius: 0; padding: 12px 0; font-weight: 400; } .slice b { font-weight: 600; }
     .bar { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--field); overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; border-radius: 5px; background: var(--main); } .late .bar i { background: var(--warn); } .none .bar i { background: var(--muted); }
-    .total { border-top: 2px solid var(--line); padding-top: 12px; font-weight: 700; } .wines { padding: 0 0 10px 12px; } .wines button { width: 100%; background: var(--field); text-align: left; margin-bottom: 6px; font-weight: 400; display: flex; justify-content: space-between; gap: 12px; align-items: center; } .wines .num { text-align: right; }
+    .total { border-top: 2px solid var(--line); padding-top: 12px; font-weight: 700; } .wines { padding: 0 0 10px 12px; } .wines button { width: 100%; background: var(--field); text-align: left; margin-bottom: 6px; font-weight: 400; display: flex; justify-content: space-between; gap: 12px; align-items: center; } .wines .num { text-align: right; } .wines button { position: relative; overflow: hidden; padding-left: 22px; } .wines button::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 9px; background: var(--robe, var(--muted)); }
     .check { display: flex; gap: 10px; align-items: center; min-height: 44px; } .tools label > b { display: block; font-size: .92rem; margin-bottom: 4px; } .tools > * + * { margin-top: 10px; } summary { cursor: pointer; font-weight: 600; min-height: 28px; } #rackBox > * + * { margin-top: 8px; } #rackBox .row button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } #racks { max-height: 320px; overflow: auto; } #racks label { display: flex; gap: 10px; align-items: center; min-height: 44px; } #racks span:last-child { margin-left: auto; color: var(--muted); } .spot { color: var(--accent); font-weight: 600; font-size: .92rem; }
 </style>
 </head>
@@ -140,10 +140,10 @@
     async function read() {
         if (demo) { wines = DEMO; return; }
         const all = (await sdk.cellar.wine.getAll()).toArray(), named = async kind => new Map((await list(kind)).map(m => [m.id, repair(m.name)])), paid = new Map();
-        const [colors, places, sizes] = [await named("color"), await named("appellation"), await named("bottleFormat")];
+        const hues = new Map((await list("color")).map(m => [m.id, m.hex])), [colors, places, sizes] = [await named("color"), await named("appellation"), await named("bottleFormat")];
         // Without an estimate, the last price paid is the next best thing.
         try { for (const o of (await list("order")).filter(o => o.purchases > 0 && o.unitPrice > 0 && (!o.currency || /€|eur/i.test(o.currency))).sort((a, b) => (a.date || 0) - (b.date || 0))) paid.set(o.wineId, o.unitPrice); } catch (e) { /* optional */ }
-        wines = all.filter(w => w.bottles > 0).map(w => ({ id: w.id, name: repair([w.name, fold(w.name).includes(fold(w.cuvee)) ? "" : w.cuvee?.trim()].filter(Boolean).join(", ")), vintage: w.vintage || 0, bottles: w.bottles, size: /^(bouteille)?$/.test(fold(sizes.get(w.bottleFormatId))) ? "" : sizes.get(w.bottleFormatId), color: colors.get(w.colorId) || "Sans couleur", place: places.get(w.appellationId) || "", price: w.estimatePrice > 0 ? w.estimatePrice : paid.get(w.id) || 0, end: w.drinkPeriod?.to || w.apogee?.to || 0 }));
+        wines = all.filter(w => w.bottles > 0).map(w => ({ id: w.id, name: repair([w.name, fold(w.name).includes(fold(w.cuvee)) ? "" : w.cuvee?.trim()].filter(Boolean).join(", ")), vintage: w.vintage || 0, bottles: w.bottles, size: /^(bouteille)?$/.test(fold(sizes.get(w.bottleFormatId))) ? "" : sizes.get(w.bottleFormatId), hex: hues.get(w.colorId) || "", color: colors.get(w.colorId) || "Sans couleur", place: places.get(w.appellationId) || "", price: w.estimatePrice > 0 ? w.estimatePrice : paid.get(w.id) || 0, end: w.drinkPeriod?.to || w.apogee?.to || 0 }));
     }
     /** The names PLOC gives to rows and columns. In the data, row 0 is the top one and column 0 the left one. */
     function sidesOf(rack) {
@@ -180,6 +180,8 @@
             if (m) w.usual = w.vintage + m[1];
         }
     }
+    // The colour PLOC gives to the wine, else the usual one.
+    const robeOf = w => /^#[0-9a-f]{6}$/i.test(w.hex || "") ? w.hex : { rouge: "#7a1f35", blanc: "#e3c766", rose: "#e59a93", effervescent: "#d9c27a", liquoreux: "#c98f2c" }[fold(w.color)] || "";
     const NONE = "Sans appellation", areaOf = w => w.place || NONE;
     const endOf = w => w.end || (guess && w.usual) || 0;
     const sliceOf = w => {
@@ -240,7 +242,7 @@
                     t.append(el("span", "name", full(w)), el("br"), el("span", "muted", tab === "Year" && end ? (w.end ? "Fin d'apogée " : "Estimé : ") + end : w.place || w.color));
                     if (placeOf(w)) t.append(el("br"), el("span", "spot", placeOf(w)));
                     n.append(el("b", "", w.price ? euro(w.price * w.bottles, true) : "–"), el("br"), el("span", "muted", w.bottles + (w.price ? " × " + euro(w.price, true) : " bout.")));
-                    const go = button("", () => demo ? say("Dans PLOC, la fiche s'ouvre ici.") : sdk.ui.openWine(w.id)); go.append(t, n); return go;
+                    const go = button("", () => demo ? say("Dans PLOC, la fiche s'ouvre ici.") : sdk.ui.openWine(w.id)); if (robeOf(w)) go.style.setProperty("--robe", robeOf(w)); go.setAttribute("aria-label", full(w) + ", " + w.color + ", ouvrir la fiche"); go.append(t, n); return go;
                 }));
                 box.append(in_);
             }
