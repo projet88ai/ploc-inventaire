@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="label">
 <meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.4.0">
+<meta name="ploc:version" content="0.5.0">
 <meta name="ploc:category" content="organization">
 <meta name="ploc:permissions" content="write">
 <title>Compléter mes fiches</title>
@@ -81,6 +81,9 @@
     dialog { border: 0; border-radius: 22px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); } dialog::backdrop { background: rgb(6 20 28 / .6); }
     #dlgText { white-space: pre-line; }
     #big { padding: 0; background: transparent; } #big img { display: block; max-width: calc(100vw - 32px); max-height: 80vh; border-radius: 16px; } #big button { width: 100%; margin-top: 10px; }
+    .caves > * + * { margin-top: 8px; } .caves .pair2 { display: flex; gap: 8px; } .caves .pair2 button { flex: 1; } .caves .pair2 button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } .caves input[type=search] { width: 100%; }
+    .caves .names { max-height: 300px; overflow: auto; } .caves .names label { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-size: 1rem; font-weight: 400; color: var(--text); } .caves .names input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); } .caves .names span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+    #cavesBox { margin-bottom: 12px; } #cavesBox summary { cursor: pointer; font-weight: 600; min-height: 28px; } .wines em small { display: block; }
 </style>
 </head>
 <body>
@@ -88,6 +91,7 @@
     <main id="home">
         <div class="top"><h1 id="score">Mes fiches</h1><p id="summary">Lecture de la cave…</p></div>
         <div class="level" aria-hidden="true"><i id="level" style="width:0"></i></div>
+        <details class="card" id="cavesBox" hidden><summary id="cavesNow"></summary><label style="display:block;margin-top:10px"><b>Appellation</b><select id="area" style="margin-top:4px"></select></label><div id="cavesPart"><p style="margin:12px 0 4px"><b>Caves et casiers</b></p><div id="caves"></div></div></details>
         <section class="card" id="bulk" hidden>
             <h2>Compléter d'un coup</h2>
             <p class="muted">Seules les cases vides et les erreurs repérées changent. Ce qui est à vérifier se règle fiche par fiche.</p>
@@ -179,6 +183,35 @@
         try { await loadPlaces(); } catch (e) { places.clear(); }      // optional: the sheets work without it
         think();
     }
+    // ---- Caves and racks: the same picker in every mini-app ----
+    const LOOSE = "Hors casier";
+    const rackOrder = (a, b) => (a === LOOSE) - (b === LOOSE) || a.localeCompare(b, "fr", { numeric: true });
+    /** The racks chosen: null for all of them, else a Set of names. Unknown names are dropped. */
+    const knownCaves = (saved, names) => { const s = new Set(Array.isArray(saved) ? saved.filter(n => names.includes(n)) : []); return s.size && s.size < names.length ? s : null; };
+    const cavesText = picked => !picked ? "toutes" : !picked.size ? "aucune cochée" : picked.size === 1 ? [...picked][0] : picked.size + " choisies";
+    /** Draws "Tout", "Rien", a search when the list is long, and one box for each rack with its number of bottles. */
+    function cavePicker(host, names, start, bottles, change) {
+        let picked = start;
+        const make = (tag, text = "", type = "") => { const n = document.createElement(tag); if (type) n.type = type; if (text !== "") n.textContent = text; return n; };
+        const plainText = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), pair = make("div"), all = make("button", "Tout", "button"), none = make("button", "Rien", "button"), find = make("input", "", "search"), list = make("div");
+        const set = s => { picked = s; draw(); change(picked); };
+        function draw() {
+            const top = list.scrollTop;
+            all.setAttribute("aria-pressed", String(!picked)); none.setAttribute("aria-pressed", String(picked?.size === 0));
+            list.replaceChildren(...names.filter(n => plainText(n).includes(plainText(find.value.trim()))).map(n => {
+                const line = make("label"), box = make("input", "", "checkbox"); box.checked = !picked || picked.has(n);
+                box.addEventListener("change", () => { const s = new Set(picked || names); if (box.checked) s.add(n); else s.delete(n); set(s.size === names.length ? null : s); });
+                line.append(box, make("span", n), make("span", String(bottles(n)))); return line;
+            }));
+            list.scrollTop = top;
+        }
+        host.classList.add("caves"); pair.className = "pair2"; list.className = "names"; find.placeholder = "Chercher une cave"; find.setAttribute("aria-label", "Chercher une cave"); find.autocomplete = "off"; find.hidden = names.length < 9;
+        all.addEventListener("click", () => set(null)); none.addEventListener("click", () => set(new Set())); find.addEventListener("input", draw);
+        pair.append(all, none); host.replaceChildren(pair, find, list); draw();
+        return () => set(null);
+    }
+
+    let caves = null;
     // Where the bottles are: wine -> [{ rack, row, column, text }], in the order of a walk through the cellar.
     const places = new Map();
     /** The names PLOC gives to rows and columns. In the data, row 0 is the top one and column 0 the left one. */
@@ -198,11 +231,16 @@
             const side = sidesOf(rack), name = repair(rack.name) || "Casier";
             for (const i of rack.rackItems || []) if (i.wine?.id) found.push({ id: i.wine.id, rack: name, row: i.row, column: i.column, text: name + ", colonne " + side.column(i.column) + ", ligne " + side.row(i.row) });
         }
-        found.sort((a, b) => a.rack.localeCompare(b.rack, "fr") || a.row - b.row || a.column - b.column);
+        found.sort((a, b) => rackOrder(a.rack, b.rack) || a.row - b.row || a.column - b.column);
         places.clear();
         for (const f of found) places.set(f.id, (places.get(f.id) || []).concat(f));
     }
-    const placeOf = w => { const l = places.get(w.id); return !w.bottles || !places.size ? "" : l ? l[0].text + (l.length > 1 ? " (+" + (l.length - 1) + ")" : "") : "Hors casier"; };
+    /** How many bottles of a wine are in a rack, or outside of them. */
+    const heldIn = (w, name) => { const l = places.get(w.id) || []; return name === LOOSE ? Math.max(0, w.bottles - l.length) : l.filter(p => p.rack === name).length; };
+    const inCaves = w => !caves || [...caves].some(name => heldIn(w, name));
+    const spotsOf = w => (places.get(w.id) || []).filter(p => !caves || caves.has(p.rack));
+    const placeOf = w => { const l = spotsOf(w); return !w.bottles || !places.size ? "" : l.length ? l[0].text + (l.length > 1 ? " (+" + (l.length - 1) + ")" : "") : LOOSE; };
+    const caveNames = () => places.size ? [...new Set([...places.values()].flat().map(p => p.rack)), ...(wines.some(w => heldIn(w, LOOSE)) ? [LOOSE] : [])].sort(rackOrder) : [];
     async function loadLists() {
         if (demo) { lists = DEMO.lists; return; }
         for (const kind of ["color", "owner", "region", "appellation", "bottleFormat"]) lists[kind] = (await sdk.cellar[kind].getAll()).toArray().filter(m => m.name);
@@ -457,7 +495,18 @@
     }
     const button = (text, action, cls = "") => { const b = el("button", cls, text); b.type = "button"; b.onclick = action; return b; };
 
-    const stock = () => wines.filter(w => w.bottles > 0);
+    let area = "";
+    const areaOf = w => w.v.appellation || "Sans appellation";
+    const kept = w => inCaves(w) && (!area || areaOf(w) === area);
+    /** The appellations of the racks chosen, with how many sheets each. */
+    function drawAreas() {
+        const found = new Map();
+        for (const w of wines) if (w.bottles && inCaves(w)) found.set(areaOf(w), (found.get(areaOf(w)) || 0) + 1);
+        if (area && !found.has(area)) found.set(area, 0);
+        $("area").replaceChildren(new Option("Toutes", ""), ...[...found].sort((a, b) => a[0].localeCompare(b[0], "fr")).map(([k, n]) => new Option(k + " (" + n + ")", k)));
+        $("area").value = area; $("cavesBox").hidden = found.size < 2 && $("cavesPart").hidden;
+    }
+    const stock = () => wines.filter(w => w.bottles > 0 && kept(w));
     const count = w => Object.keys(w.p).length;
     const FILTERS = {
         todo: ["À compléter", w => w.bottles > 0 && (count(w) || w.empty.length)],
@@ -484,7 +533,7 @@
         const all = stock(), need = all.reduce((n, w) => n + w.need.length, 0), empty = all.reduce((n, w) => n + w.empty.length, 0);
         const rate = need ? Math.floor((need - empty) * 100 / need) : 100;
         $("score").textContent = "Fiches à " + rate + "\u00a0%";
-        $("summary").textContent = plural(all.length, "fiche", "fiches") + " en stock, " + plural(empty, "case vide", "cases vides");
+        $("summary").textContent = plural(all.length, "fiche", "fiches") + (caves || area ? " avec ces filtres, " : " en stock, ") + plural(empty, "case vide", "cases vides");
         $("level").style.width = rate + "%";
         const n = { 0: 0, 1: 0, 2: 0, 3: 0 };
         for (const w of all) for (const p of Object.values(w.p)) n[p.sure]++;
@@ -504,10 +553,12 @@
         $("undo").hidden = !last.length;
         $("undo").textContent = "Annuler le dernier enregistrement (" + plural(last.length, "fiche", "fiches") + ")";
         $("chips").replaceChildren(...Object.entries(FILTERS).filter(([key]) => key !== "photo" || seesPhotos).map(([key, [title, test]]) => {
-            const b = button(title + " " + wines.filter(test).length, () => { filter = key; shown = 40; renderHome(); });
+            const b = button(title + " " + wines.filter(w => test(w) && kept(w)).length, () => { filter = key; shown = 40; renderHome(); });
             b.setAttribute("aria-pressed", filter === key);
             return b;
         }));
+        $("cavesNow").textContent = caves || area ? "Filtres : " + [caves && "caves " + cavesText(caves), area].filter(Boolean).join(", ") : "Filtrer par cave ou appellation";
+        drawAreas();
         $("walk").hidden = !places.size; $("walk").setAttribute("aria-pressed", String(walk));
         renderList();
     }
@@ -519,9 +570,9 @@
     // Sorted by place, the list follows the racks: one trip through the cellar is enough.
     let walk = false;
     const queue = () => {
-        const order = new Map([...places.keys()].map((id, i) => [id, i])), step = w => order.get(w.id) ?? 1e9;
+        const order = new Map([...places.values()].flat().sort((a, b) => rackOrder(a.rack, b.rack) || a.row - b.row || a.column - b.column).map((p, i) => [p, i])), step = w => order.get(spotsOf(w)[0]) ?? 1e9;
         const words = fold($("find").value).split(" ").filter(Boolean);
-        return wines.filter(w => words.length ? words.every(x => fold(Object.values(w.v).join(" ")).includes(x)) : FILTERS[filter][1](w))
+        return wines.filter(w => kept(w) && (words.length ? words.every(x => fold(Object.values(w.v).join(" ")).includes(x)) : FILTERS[filter][1](w)))
             .sort((a, b) => (walk ? step(a) - step(b) : 0) || (count(b) > 0) - (count(a) > 0) || b.bottles - a.bottles || a.v.name.localeCompare(b.v.name, "fr") || a.v.vintage - b.v.vintage);
     };
     const full = w => w.v.name + (w.v.vintage ? " " + w.v.vintage : "");
@@ -530,9 +581,11 @@
         $("wines").replaceChildren(...list.slice(0, shown).map(w => {
             const li = el("li"), b = button("", () => open(w.id)), text = el("div"), left = w.empty.filter(k => !w.p[k]);
             if (/^#[0-9a-f]{6}$/i.test(w.hex)) b.style.setProperty("--robe", w.hex);
-            text.append(el("div", "name", full(w)), el("small", "", [count(w) ? plural(count(w), "proposition", "propositions") : "", left.length ? "reste " + left.map(k => TITLE[k].toLowerCase()).join(", ") : ""].filter(Boolean).join(" ; ") || "Fiche complète"));
+            text.append(el("div", "name", full(w) + (/^(bouteille)?$/.test(fold(w.v.format)) ? "" : " (" + w.v.format + ")")), el("small", "", [count(w) ? plural(count(w), "proposition", "propositions") : "", left.length ? "reste " + left.map(k => TITLE[k].toLowerCase()).join(", ") : ""].filter(Boolean).join(" ; ") || "Fiche complète"));
             if (placeOf(w)) text.append(el("small", "spot", placeOf(w)));
-            b.append(thumb(w), text, el("em", "", w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : ""));
+            const em = el("em", "", w.bottles ? plural(w.bottles, "bouteille", "bouteilles") : "");
+            if (w.bottles && w.v.price) em.append(el("small", "", (digits(w.v.price) * w.bottles).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })));
+            b.append(thumb(w), text, em);
             li.append(b);
             return li;
         }));
@@ -782,6 +835,16 @@ const what = full(w) + " " + (w.v.cuvee && !fold(w.v.name).includes(fold(w.v.cuv
         $("version").textContent = "Version " + document.querySelector('meta[name="ploc:version"]').content + ".";
         try {
             await load();
+            const names = caveNames();
+            $("cavesPart").hidden = names.length < 2;
+            $("area").onchange = () => { area = $("area").value; shown = 40; renderHome(); };
+            if (names.length > 1) {
+                if (!demo) try { caves = knownCaves(await sdk.storage.get("fiches.caves", null), names); } catch (e) { /* optional */ }
+                cavePicker($("caves"), names, caves, name => wines.reduce((s, w) => s + heldIn(w, name), 0), set => {
+                    caves = set; shown = 40; renderHome();
+                    if (!demo) sdk.storage.set("fiches.caves", caves && [...caves]).catch(() => {});
+                });
+            }
             renderHome();
             if (demo) say("Démo avec des vins inventés. Ouvre cette page dans PLOC pour voir tes fiches.");
         } catch (e) {

@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="puzzle">
 <meta name="description" content="Tes vins sur la carte du monde, du pays à l'appellation : zoom libre, en cave ou déjà bus, filtres par casier, producteur, cépage ou millésime, et fiches sans lieu à compléter.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.7.0">
+<meta name="ploc:version" content="0.8.0">
 <meta name="ploc:category" content="discovery">
 <meta name="ploc:permissions" content="read">
 <title>Carte de mes vins</title>
@@ -97,13 +97,16 @@
     dialog h2 { margin: 0 0 10px; } dialog label { display: block; margin-bottom: 6px; } dialog > button { width: 100%; margin-top: 6px; } #towns { display: grid; gap: 6px; margin: 8px 0; } #towns button { text-align: left; } #townNote { margin: 8px 0; }
     .by { display: flex; gap: 4px; padding: 4px; margin-top: 12px; border-radius: 14px; background: var(--field); } .by button { flex: 1; background: transparent; } .by button[aria-pressed="true"] { background: var(--main); }
     .banner { background: var(--card); box-shadow: inset 0 0 0 2px var(--main); border-radius: 14px; padding: 12px 14px; font-size: .95rem; }
+    .caves > * + * { margin-top: 8px; } .caves .pair2 { display: flex; gap: 8px; } .caves .pair2 button { flex: 1; } .caves .pair2 button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } .caves input[type=search] { width: 100%; }
+    .caves .names { max-height: 300px; overflow: auto; } .caves .names label { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-size: 1rem; font-weight: 400; color: var(--text); } .caves .names input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); } .caves .names span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .wines small.spot { color: var(--accent); font-weight: 600; } .wines .n { text-align: right; }
 </style>
 </head>
 <body>
     <header><h1>Carte de mes vins</h1><p id="summary" role="status">Chargement…</p></header>
     <p class="banner" id="notice" role="status" hidden></p>
     <div class="find"><input type="search" id="q" placeholder="Vin, producteur, lieu…" aria-label="Chercher un vin, un producteur ou un lieu" autocomplete="off" autocorrect="off" spellcheck="false"><button type="button" id="more" aria-expanded="false" aria-controls="filters">Filtres</button></div>
-    <div id="filters" hidden><p style="font-weight:600;font-size:.92rem;margin-top:0">Quels vins</p><div class="by" id="which" style="margin:4px 0 12px" role="group" aria-label="Quels vins"><button type="button" data-which="in" aria-pressed="true">En cave</button><button type="button" data-which="out" aria-pressed="false">Plus en cave</button><button type="button" data-which="all" aria-pressed="false">Tous</button></div><div class="fields" id="fields"></div><p style="font-weight:600;font-size:.92rem">Placer les vins selon</p><div class="by" style="margin-top:4px" role="group" aria-label="Placer les vins selon"><button type="button" id="byPlace" aria-pressed="true">L'appellation</button><button type="button" id="byMaker" aria-pressed="false">Le producteur</button></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
+    <div id="filters" hidden><p style="font-weight:600;font-size:.92rem;margin-top:0">Quels vins</p><div class="by" id="which" style="margin:4px 0 12px" role="group" aria-label="Quels vins"><button type="button" data-which="in" aria-pressed="true">En cave</button><button type="button" data-which="out" aria-pressed="false">Plus en cave</button><button type="button" data-which="all" aria-pressed="false">Tous</button></div><div id="cavesRow" hidden><p style="font-weight:600;font-size:.92rem;margin:0 0 4px">Caves et casiers</p><div id="caves" style="margin-bottom:12px"></div></div><div class="fields" id="fields"></div><label style="display:block;margin-top:10px;font-weight:600;font-size:.92rem">Trier les vins par<select id="sort" style="margin-top:4px;width:100%"><option value="name">Nom</option><option value="place">Emplacement</option><option value="area">Appellation</option><option value="price">Prix, du plus cher au moins cher</option><option value="end">Année limite pour les boire</option></select></label><p style="font-weight:600;font-size:.92rem">Placer les vins selon</p><div class="by" style="margin-top:4px" role="group" aria-label="Placer les vins selon"><button type="button" id="byPlace" aria-pressed="true">L'appellation</button><button type="button" id="byMaker" aria-pressed="false">Le producteur</button></div><p class="muted" id="gaps"></p><button type="button" id="clear">Effacer les filtres</button></div>
     <div class="chips" id="chips" role="group" aria-label="Couleur du vin"></div>
     <div class="map" id="map" hidden><svg id="svg" role="group" aria-label="Carte de tes vins"></svg><button type="button" id="all" hidden>Tout voir</button><div class="zoom"><button type="button" id="in" aria-label="Zoomer">+</button><button type="button" id="out" aria-label="Dézoomer">−</button></div></div>
     <div id="legend" hidden><p id="legendTitle">Vignobles à l'écran</p><div class="keys" id="keys" role="group" aria-labelledby="legendTitle"></div></div>
@@ -2678,7 +2681,7 @@
     const FAMILIES = [["Rouge", "#8c2f4b", ["rouge", "red"]], ["Blanc", "#e2c25a", ["blanc", "white", "orange", "jaune"]], ["Rosé", "#f0978a", ["rose"]], ["Bulles", "#4fa7b8", []], ["Autre", "#8fa3ae", []]];
     const SPARKLING = ["effervescent", "effervescents", "mousseux", "petillant", "champagne", "cremant", "blanquette de limoux", "bugey cerdon", "clairette de die", "cava", "corpinnat", "prosecco", "franciacorta", "trentodoc", "alta langa", "asti spumante", "spumante", "sekt"];
 
-    let wines = [], family = "", which = "in", view = null, moving = 0, settle = 0;
+    let wines = [], family = "", which = "in", caves = null, resetCaves = () => {}, view = null, moving = 0, settle = 0;
     const chosen = {};                                      // filtre -> valeur choisie
 
     // ---- Petits outils ----
@@ -2689,8 +2692,11 @@
     const words = s => " " + fold(s).replace(/ st /g, " saint ").replace(/^st /, "saint ").replace(/ ste /g, " sainte ") + " ";
     const has = (text, list) => list.some(w => text.includes(" " + w + " "));
     // En cave, on compte des bouteilles (celles du casier choisi) ; avec les vins finis, on compte des vins.
-    const count = w => which !== "in" ? 1 : chosen.rack ? w.racks.get(chosen.rack) || 0 : w.bottles;
+    const count = w => which !== "in" ? 1 : caves ? [...w.racks].reduce((n, [r, k]) => n + (caves.has(r) ? k : 0), 0) : w.bottles;
     const sum = list => list.reduce((n, w) => n + count(w), 0);
+    const euros = n => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+    // Le montant n'a de sens que pour ce qui est en cave.
+    const worth = list => { const n = which === "in" ? list.reduce((s, w) => s + count(w) * w.price, 0) : 0; return n ? ", " + euros(n) : ""; };
     const amount = n => which === "in" ? plural(n, "bouteille", "bouteilles") : plural(n, "vin", "vins");
     const colorOf = name => FAMILIES.find(f => f[0] === name)[1];
     /**
@@ -2838,17 +2844,25 @@
     }
 
     async function loadCellar() {
-        const raw = inPloc ? (await sdk.cellar.wine.getAll()).toArray() : demoWines(), names = new Map(), stored = new Map();
+        const raw = inPloc ? (await sdk.cellar.wine.getAll()).toArray() : demoWines(), names = new Map(), stored = new Map(), spots = [], paid = new Map();
         if (inPloc) await Promise.all(["appellation", "region", "country", "color", "bottleFormat", "owner", "grape"].map(async kind => {
             try { for (const m of (await sdk.cellar[kind].getAll()).toArray()) names.set(kind + m.id, m); } catch (e) { /* facultatif */ }
         }));
         // Un vin peut être réparti dans plusieurs casiers.
         if (inPloc) try {
-            for (const rack of (await sdk.cellar.rack.getAll()).toArray()) for (const item of rack.rackItems || []) if (item.wine?.id) {
-                const name = repair(rack.name) || "Casier", racks = stored.get(item.wine.id) || new Map();
-                stored.set(item.wine.id, racks.set(name, (racks.get(name) || 0) + 1));
+            for (const rack of (await sdk.cellar.rack.getAll()).toArray()) {
+                const side = sidesOf(rack), name = repair(rack.name) || "Casier";
+                for (const item of rack.rackItems || []) if (item.wine?.id) {
+                    const racks = stored.get(item.wine.id) || new Map();
+                    stored.set(item.wine.id, racks.set(name, (racks.get(name) || 0) + 1));
+                    spots.push({ id: item.wine.id, name, row: item.row, column: item.column, text: name + ", colonne " + side.column(item.column) + ", ligne " + side.row(item.row) });
+                }
             }
+            spots.sort((a, b) => rackOrder(a.name, b.name) || a.row - b.row || a.column - b.column).forEach((s, i) => { s.step = i; });
         } catch (e) { /* facultatif */ }
+        // Sans estimation dans la fiche, le dernier prix payé.
+        if (inPloc) try { for (const o of (await sdk.cellar.order.getAll()).toArray().filter(o => o.purchases > 0 && o.unitPrice > 0 && (!o.currency || /€|eur/i.test(o.currency))).sort((a, b) => (a.date || 0) - (b.date || 0))) paid.set(o.wineId, o.unitPrice); } catch (e) { /* facultatif */ }
+        const byWine = new Map(); for (const s of spots) byWine.set(s.id, [...(byWine.get(s.id) || []), s]);
         wines = raw.map(w => {
             const link = kind => inPloc ? names.get(kind + w[kind + "Id"]) : null, about = kind => repair(inPloc ? link(kind)?.name || "" : w[kind] || "");
             // La région se déduit de l'appellation, et le pays de la région, quand la fiche ne les donne pas.
@@ -2859,7 +2873,8 @@
             };
             wine.racks = inPloc ? stored.get(w.id) || new Map() : new Map(w.bottles ? [[w.rack, w.bottles]] : []);
             const loose = wine.bottles - [...wine.racks.values()].reduce((n, x) => n + x, 0);
-            if (stored.size && loose > 0) wine.racks.set(LOOSE, loose);
+            if ((stored.size || !inPloc) && loose > 0) wine.racks.set(LOOSE, loose);
+            wine.spots = byWine.get(w.id) || []; wine.price = w.estimatePrice > 0 ? w.estimatePrice : paid.get(w.id) || 0; wine.end = w.drinkPeriod?.to || w.apogee?.to || 0;
             wine.owner = about("owner").trim();
             wine.maker = inPloc ? link("owner") : null;
             wine.grapes = [...new Set(String(w.grapes || "").split(/[,;|]/).map(g => repair(names.get("grape" + g.trim())?.name || g).replace(/\d+([.,]\d+)? *%?/g, "").trim()).filter(Boolean))];
@@ -2875,18 +2890,61 @@
     function settleAll() { for (const w of wines) w.spot = settleSpot(w); }
 
     // ---- Les filtres ----
+    // ---- Caves and racks: the same picker in every mini-app ----
     const LOOSE = "Hors casier";
-    const FILTERS = [["rack", "Cave ou casier", w => [...w.racks.keys()]], ["owner", "Producteur", w => [w.owner]], ["appellation", "Appellation", w => [w.appellation]], ["grape", "Cépage", w => w.grapes], ["vintage", "Millésime", w => [w.vintage ? String(w.vintage) : ""]], ["country", "Pays", w => [w.spot?.country.name || w.country]]];
+    const rackOrder = (a, b) => (a === LOOSE) - (b === LOOSE) || a.localeCompare(b, "fr", { numeric: true });
+    /** The racks chosen: null for all of them, else a Set of names. Unknown names are dropped. */
+    const knownCaves = (saved, names) => { const s = new Set(Array.isArray(saved) ? saved.filter(n => names.includes(n)) : []); return s.size && s.size < names.length ? s : null; };
+    const cavesText = picked => !picked ? "toutes" : !picked.size ? "aucune cochée" : picked.size === 1 ? [...picked][0] : picked.size + " choisies";
+    /** Draws "Tout", "Rien", a search when the list is long, and one box for each rack with its number of bottles. */
+    function cavePicker(host, names, start, bottles, change) {
+        let picked = start;
+        const make = (tag, text = "", type = "") => { const n = document.createElement(tag); if (type) n.type = type; if (text !== "") n.textContent = text; return n; };
+        const plainText = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), pair = make("div"), all = make("button", "Tout", "button"), none = make("button", "Rien", "button"), find = make("input", "", "search"), list = make("div");
+        const set = s => { picked = s; draw(); change(picked); };
+        function draw() {
+            const top = list.scrollTop;
+            all.setAttribute("aria-pressed", String(!picked)); none.setAttribute("aria-pressed", String(picked?.size === 0));
+            list.replaceChildren(...names.filter(n => plainText(n).includes(plainText(find.value.trim()))).map(n => {
+                const line = make("label"), box = make("input", "", "checkbox"); box.checked = !picked || picked.has(n);
+                box.addEventListener("change", () => { const s = new Set(picked || names); if (box.checked) s.add(n); else s.delete(n); set(s.size === names.length ? null : s); });
+                line.append(box, make("span", n), make("span", String(bottles(n)))); return line;
+            }));
+            list.scrollTop = top;
+        }
+        host.classList.add("caves"); pair.className = "pair2"; list.className = "names"; find.placeholder = "Chercher une cave"; find.setAttribute("aria-label", "Chercher une cave"); find.autocomplete = "off"; find.hidden = names.length < 9;
+        all.addEventListener("click", () => set(null)); none.addEventListener("click", () => set(new Set())); find.addEventListener("input", draw);
+        pair.append(all, none); host.replaceChildren(pair, find, list); draw();
+        return () => set(null);
+    }
+
+    /** Les noms que PLOC donne aux lignes et aux colonnes. */
+    function sidesOf(rack) {
+        const legend = rack.gridLabel || 0, direction = rack.gridDirection || 1, mine = rack.gridCustomNaming?.x != null || rack.gridCustomNaming?.y != null;
+        const letters = n => (n > 25 ? letters(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + n % 26);
+        const name = (n, size, fromEnd, letter) => { const i = fromEnd ? size - 1 - n : n; return letter ? letters(i) : String(i + 1); };
+        if (!legend || mine) return { column: n => (n + 1) + " depuis la gauche", row: n => (n + 1) + " depuis le haut" };
+        return {
+            column: n => name(n, rack.columns, direction === 2 || direction === 4, legend === 2 || legend === 8),
+            row: n => name(n, rack.rows, direction === 3 || direction === 4, legend === 2 || legend === 16)
+        };
+    }
+    /** Où est le vin, dans les caves choisies : la première place, et combien d'autres. */
+    const spotsOf = w => w.spots.filter(s => !caves || caves.has(s.name));
+    const whereIs = w => { const l = spotsOf(w); return !w.bottles ? "" : l.length ? l[0].text + (l.length > 1 ? " (+" + (l.length - 1) + ")" : "") : w.racks.has(LOOSE) ? LOOSE : ""; };
+    const byName = (a, b) => a.name.localeCompare(b.name, "fr") || a.vintage - b.vintage;
+    const SORTS = { name: byName, area: (a, b) => !a.appellation - !b.appellation || a.appellation.localeCompare(b.appellation, "fr") || byName(a, b), place: (a, b) => (spotsOf(a)[0]?.step ?? 1e9) - (spotsOf(b)[0]?.step ?? 1e9) || byName(a, b), price: (a, b) => b.price - a.price || byName(a, b), end: (a, b) => (a.end || 9999) - (b.end || 9999) || byName(a, b) };
+    const FILTERS = [["owner", "Producteur", w => [w.owner]], ["appellation", "Appellation", w => [w.appellation || "Sans appellation"]], ["grape", "Cépage", w => w.grapes], ["vintage", "Millésime", w => [w.vintage ? String(w.vintage) : ""]], ["country", "Pays", w => [w.spot?.country.name || w.country]]];
     let query = [];
     /** Les vins retenus. except : un filtre à ignorer, pour compter ce que ses autres valeurs donneraient. */
-    const matching = except => wines.filter(w => (which === "all" || (which === "in") === w.bottles > 0) && (except === "family" || !family || w.family === family) && query.every(q => w.text.includes(" " + q)) && FILTERS.every(([key, , values]) => key === except || !chosen[key] || values(w).includes(chosen[key])));
+    const matching = except => wines.filter(w => (which === "all" || (which === "in") === w.bottles > 0) && (!caves || [...w.racks.keys()].some(r => caves.has(r))) && (except === "family" || !family || w.family === family) && query.every(q => w.text.includes(" " + q)) && FILTERS.every(([key, , values]) => key === except || !chosen[key] || values(w).includes(chosen[key])));
     const shown = () => matching();
     function drawFilters() {
         $("fields").replaceChildren(...FILTERS.map(([key, title, values]) => {
             const found = new Map();
-            for (const w of matching(key)) for (const v of values(w)) if (v) found.set(v, (found.get(v) || 0) + (key === "rack" && which === "in" ? w.racks.get(v) : count(w)));
+            for (const w of matching(key)) for (const v of values(w)) if (v) found.set(v, (found.get(v) || 0) + count(w));
             if (chosen[key] && !found.has(chosen[key])) found.set(chosen[key], 0);
-            if (!found.size || (["country", "rack"].includes(key) && found.size < 2 && !chosen[key])) return "";
+            if (!found.size || (key === "country" && found.size < 2 && !chosen[key])) return "";
             const label = el("label", "", title), select = el("select");
             select.dataset.key = key;
             select.add(new Option("Tous", ""));
@@ -2897,7 +2955,7 @@
             return label;
         }));
         for (const b of $("which").children) b.setAttribute("aria-pressed", String(b.dataset.which === which));
-        const without = matching().filter(w => !w.owner).length, on = FILTERS.filter(f => chosen[f[0]]).length + (which !== "in");
+        const without = matching().filter(w => !w.owner).length, on = FILTERS.filter(f => chosen[f[0]]).length + (which !== "in") + (caves ? 1 : 0);
         $("gaps").textContent = without ? plural(without, "fiche PLOC n'a", "fiches PLOC n'ont") + " pas de producteur : cherche plutôt ces vins par leur nom." : "";
         $("gaps").hidden = !without;
         $("more").textContent = on ? "Filtres (" + on + ")" : "Filtres";
@@ -3131,12 +3189,16 @@
     // ---- Sous la carte ----
     function wineList(list) {
         const ul = el("ul", "wines");
-        for (const w of [...list].sort((a, b) => a.name.localeCompare(b.name, "fr") || a.vintage - b.vintage)) {
+        for (const w of [...list].sort(SORTS[$("sort").value])) {
             const li = el("li"), b = el("button"), name = el("span", "name", w.name + (w.vintage && !w.name.endsWith(String(w.vintage)) ? " " + w.vintage : ""));
             const about = [fold(w.owner) !== fold(w.name) && w.owner, w.appellation || w.region, w.color, w.cl !== 75 ? w.cl.toLocaleString("fr-FR") + " cl" : ""].filter(Boolean).join(", ");
             b.type = "button"; b.style.setProperty("--robe", colorOf(w.family));
             if (about) name.append(el("small", "", about));
-            b.append(name, el("span", "n", String(which === "in" ? count(w) : w.bottles)));
+            const held = which === "in" ? count(w) : w.bottles, number = el("span", "n", String(held)), place = whereIs(w);
+            if (held && w.price) number.append(el("small", "", euros(held * w.price)));
+            if (w.end && w.bottles) name.append(el("small", "", "À boire avant fin " + w.end));
+            if (place) name.append(el("small", "spot", place));
+            b.append(name, number);
             b.setAttribute("aria-label", name.textContent + ", " + plural(which === "in" ? count(w) : w.bottles, "bouteille", "bouteilles") + ", ouvrir la fiche");
             b.addEventListener("click", () => inPloc ? sdk.ui.openWine({ id: w.id }) : note("Démo : dans PLOC, ce bouton ouvre la fiche du vin."));
             li.append(b);
@@ -3177,7 +3239,7 @@
         const h = el("div", "place", title);
         h.setAttribute("role", "heading"); h.setAttribute("aria-level", "3");
         if (key !== undefined) h.dataset.key = key;
-        h.append(el("span", "", amount(sum(list))));
+        h.append(el("span", "", amount(sum(list)) + worth(list)));
         return h;
     }
     function reveal(key) { [...document.querySelectorAll("[data-key]")].find(h => h.dataset.key === key)?.scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" }); }
@@ -3233,7 +3295,7 @@
         else if (found.length && !seen.length) out.push(el("p", "card", "Aucun de tes vins dans cette partie du monde. « Tout voir » te ramène à eux."));
         if (lost.length) out.push(el("h2", "", "À situer"), el("p", "muted", "Ces fiches n'indiquent pas de lieu que la carte connaît. Touche un vin pour compléter sa région ou son appellation dans PLOC."), wineList(lost));
         $("list").replaceChildren(...out);
-        $("summary").textContent = all.length ? amount(sum(all)) + (lost.length ? ", dont " + sum(lost) + " à situer" : "") : "Aucun vin";
+        $("summary").textContent = all.length ? amount(sum(all)) + worth(all) + (lost.length ? ", dont " + sum(lost) + " à situer" : "") : "Aucun vin";
     }
     function note(text) { $("notice").textContent = text; $("notice").hidden = !text; }
 
@@ -3246,7 +3308,7 @@
             ["Domaine des Cigales", "Rouge", "Bandol", "Provence", 8, 5], ["Rosé d'Essai", "Rosé", "Côtes de Provence", "Provence", 1, 9], ["Mas des Mirages", "Rouge", "Les Baux-de-Provence", "Provence", 5, 3], ["Domaine du Rêve", "Rouge", "Châteauneuf-du-Pape", "Vallée du Rhône", 9, 6], ["Côte Fictive", "Rouge", "Côte-Rôtie", "Vallée du Rhône", 7, 2],
             ["Mas du Songe", "Rouge", "Terrasses du Larzac", "Languedoc", 4, 6], ["Vieux Maquis", "Rouge", "Banyuls", "Roussillon", 9, 2], ["Clos Corsaire", "Rouge", "Patrimonio", "Corse", 3, 3], ["Domaine d'Essai", "Blanc", "Arbois", "Jura", 5, 2], ["Clos du Conte", "Rouge", "Madiran", "Sud-Ouest", 8, 3], ["Granit Blanc", "Blanc", "Apremont", "Savoie", 2, 4],
             ["Cantina Inventata", "Rouge", "Barolo", "Piémont", 9, 2, "Italie"], ["Podere Sognato", "Rouge", "Chianti Classico", "Toscane", 5, 5, "Italie"], ["Tenuta Finta", "Rouge", "Etna", "Sicile", 4, 3, "Italie"], ["Cuvée Mystère", "Rouge", "", "", 4, 2, ""], ["Mas Terminé", "Rouge", "Gigondas", "Vallée du Rhône", 9, 0], ["Clos Vidé", "Blanc", "Cassis", "Provence", 4, 0], ["Château Bu", "Rouge", "Margaux", "Bordeaux", 14, 0]]
-            .map(([name, color, appellation, region, age, bottles, country = "France"], i) => ({ id: "d" + i, owner: name.replace("Les Granits", "Domaine"), grapes: { Pauillac: "Cabernet sauvignon, Merlot", Meursault: "Chardonnay", Chablis: "Chardonnay", Morgon: "Gamay", Bandol: "Mourvèdre", Barolo: "Nebbiolo", "Chianti Classico": "Sangiovese" }[appellation] || "", name, color, appellation, region, country, bottles, rack: i % 3 ? "Cave du bas" : "Armoire", vintage: age ? y - age : 0 }));
+            .map(([name, color, appellation, region, age, bottles, country = "France"], i) => ({ id: "d" + i, owner: name.replace("Les Granits", "Domaine"), grapes: { Pauillac: "Cabernet sauvignon, Merlot", Meursault: "Chardonnay", Chablis: "Chardonnay", Morgon: "Gamay", Bandol: "Mourvèdre", Barolo: "Nebbiolo", "Chianti Classico": "Sangiovese" }[appellation] || "", name, color, appellation, region, country, bottles, estimatePrice: 9 + i * 7 % 40, rack: i % 3 ? "Cave du bas" : "Armoire", vintage: age ? y - age : 0 }));
     }
 
     /** PLOC peut garder une ancienne copie : lit la page en ligne à chaque ouverture, et la lance si elle est plus récente. */
@@ -3267,6 +3329,16 @@
     async function init() {
         await loadCellar();
         if (!inPloc) note("Démo avec une cave fictive. Ouvre cette page depuis PLOC pour voir la tienne.");
+        const names = wines.some(w => [...w.racks.keys()].some(r => r !== LOOSE)) ? [...new Set(wines.flatMap(w => [...w.racks.keys()]))].sort(rackOrder) : [];
+        if (names.length > 1) {
+            if (inPloc) try { caves = knownCaves(await sdk.storage.get("carte.caves", null), names); } catch (e) { /* facultatif */ }
+            $("cavesRow").hidden = false;
+            resetCaves = cavePicker($("caves"), names, caves, name => wines.reduce((s, w) => s + (w.racks.get(name) || 0), 0), set => {
+                caves = set; if (caves && which === "out") which = "in";
+                if (inPloc) sdk.storage.set("carte.caves", caves && [...caves]).catch(() => {});
+                refresh();
+            });
+        }
         $("map").hidden = false;
         drawGround();
         measure();
@@ -3284,8 +3356,9 @@
             settleAll(); refresh();
         });
         $("more").addEventListener("click", () => { $("filters").hidden = !$("filters").hidden; $("more").setAttribute("aria-expanded", String(!$("filters").hidden)); });
-        $("clear").addEventListener("click", () => { for (const key in chosen) delete chosen[key]; which = "in"; refresh(); });
-        for (const b of $("which").children) b.addEventListener("click", () => { which = b.dataset.which; if (which === "out") delete chosen.rack; refresh(); });
+        $("clear").addEventListener("click", () => { for (const key in chosen) delete chosen[key]; which = "in"; resetCaves(); refresh(); });
+        $("sort").addEventListener("change", show);
+        for (const b of $("which").children) b.addEventListener("click", () => { which = b.dataset.which; if (which === "out") resetCaves(); refresh(); });
         $("q").addEventListener("input", () => { query = fold($("q").value).split(" ").filter(Boolean); refresh(); });
         addEventListener("resize", () => { const wide = WIDE, high = HIGH; measure(); if (wide !== WIDE || high !== HIGH) render(view); });
     }
