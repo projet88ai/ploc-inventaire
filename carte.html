@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="puzzle">
 <meta name="description" content="Tes vins sur la carte du monde, du pays à l'appellation : zoom libre, en cave ou déjà bus, filtres par casier, producteur, cépage ou millésime, et fiches sans lieu à compléter.">
 <meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.6.0">
+<meta name="ploc:version" content="0.7.0">
 <meta name="ploc:category" content="discovery">
 <meta name="ploc:permissions" content="read">
 <title>Carte de mes vins</title>
@@ -2774,26 +2774,38 @@
         return best;
     }
 
-    // ---- Les communes ----  Fichier voisin, lu seulement s'il faut chercher une ville.
-    let towns = null;
+    // ---- Les communes ----  Fichier voisin, lu seulement s'il faut chercher une ville : toute la France et l'Italie.
+    // Une ligne par département : code|longitude,latitude de départ|communes. Les noms sont triés : le premier caractère dit combien
+    // de lettres reprendre du nom précédent, les quatre derniers donnent la position (deux nombres en base 36, en centièmes de degré).
+    const SHORT = { "~": "-sur-", "^": "-de-", "*": "-les-", "+": "-la-", "=": "-en-", "_": "-le-", "!": "-l'", "$": "Saint-", "@": "ville", "%": "court", "&": "ières", "#": "-du-", ">": "elle", "<": " di ", "{": "ont", "}": "ier", "[": "ain", "]": "igny" };
+    // Départements presque sans vigne : ils passent après les autres quand deux communes ont le même nom.
+    const QUIET = new Set("59 62 80 76 14 50 61 27 22 29 35 56 53 60 95 78 91 77 28 23 87 19 15 43 48 88 90 70 25 08 02 55 52 75 92 93 94".split(" "));
+    const bare = text => words(text).replace(/ cedex.*/, " ").replace(/^ (le|la|les|l) /, " ");
+    let towns = null, townsByName = null;
     async function loadTowns() {
         if (towns) return towns;
-        const answer = await fetch(new URL("communes.txt", location.href));
-        if (!answer.ok) throw new Error("La liste des communes (communes.txt) n'est pas en ligne à côté de la carte.");
-        const list = [];
+        const answer = await fetch(new URL("villes.txt", location.href));
+        if (!answer.ok) throw new Error("La liste des communes (villes.txt) n'est pas en ligne à côté de la carte.");
+        const list = [], index = new Map();
         for (const line of (await answer.text()).split("\n")) {
             const [code, from, items] = line.split("|"), [x0, y0] = (from || "").split(",").map(Number);
-            if (items) for (const item of items.split(";")) { const [name, x, y] = item.split(","); list.push({ name, x: (x0 + +x) / 100, y: (y0 + +y) / 100, code, text: words(name) }); }
+            let name = "";
+            if (items) for (const item of items.split(";")) {
+                name = name.slice(0, parseInt(item[0], 36)) + item.slice(1, -4).replace(/[~^*+=_!$@%&#><{}[\]]/g, c => SHORT[c]);
+                const town = { name, x: (x0 + parseInt(item.slice(-4, -2), 36)) / 100, y: (y0 + parseInt(item.slice(-2), 36)) / 100, code, text: words(name) }, key = bare(name);
+                list.push(town);
+                if (index.has(key)) index.get(key).push(town); else index.set(key, [town]);
+            }
         }
+        townsByName = index;
         return towns = list;
     }
-    /** La ville d'une adresse ; le code postal départage les homonymes. */
+    /** La ville d'une adresse ; le code postal départage les homonymes, sinon le département viticole l'emporte. */
     function findTown(city, postal) {
         if (!towns) return null;
-        const bare = s => words(s).replace(/ cedex.*/, " ").replace(/^ (le|la|les|l) /, " "), text = bare(repair(city)), zip = String(postal || "").trim();
-        const found = towns.filter(t => bare(t.name) === text), code = zip.startsWith("20") ? ["2A", "2B"] : [zip.slice(0, 2)];
-        const same = zip.length === 5 ? found.filter(t => code.includes(t.code)) : [];
-        return same[0] || (found.length === 1 ? found[0] : null);
+        const zip = String(postal || "").trim(), found = townsByName.get(bare(repair(city))) || [], code = zip.startsWith("20") ? ["2A", "2B"] : [zip.slice(0, 2)];
+        const same = zip.length === 5 ? found.filter(t => code.includes(t.code)) : [], likely = found.filter(t => !QUIET.has(t.code));
+        return same[0] || (found.length === 1 ? found[0] : likely.length === 1 ? likely[0] : null);
     }
 
     // Lieux choisis par l'utilisateur : producteur -> [longitude, latitude, commune]. Gardés par la mini-app, rien n'est écrit dans la cave.
@@ -3152,9 +3164,9 @@
             try { await keep(); } catch (e) { note("Le lieu n'a pas pu être gardé : " + e.message); }
         };
         $("forget").onclick = () => done(null);
-        try { await loadTowns(); $("townNote").textContent = "France viticole et Italie. Ce lieu vaudra pour tous les vins de ce producteur."; } catch (e) { $("townNote").textContent = e.message; return; }
+        try { await loadTowns(); $("townNote").textContent = "Toutes les communes de France et d'Italie. Ce lieu vaudra pour tous les vins de ce producteur."; } catch (e) { $("townNote").textContent = e.message; return; }
         const search = () => {
-            const q = words($("town").value).trim(), hits = q.length < 2 ? [] : towns.filter(t => t.text.includes(" " + q)).sort((a, b) => a.name.length - b.name.length).slice(0, 8);
+            const q = words($("town").value).trim(), hits = q.length < 2 ? [] : towns.filter(t => t.text.includes(" " + q)).sort((a, b) => a.name.length - b.name.length || QUIET.has(a.code) - QUIET.has(b.code)).slice(0, 12);
             $("towns").replaceChildren(...hits.map(t => { const b = el("button", "", t.name + " (" + t.code.replace("IT ", "Italie, ") + ")"); b.type = "button"; b.addEventListener("click", () => done([t.x, t.y, t.name])); return b; }));
             if (q.length >= 2 && !hits.length) $("townNote").textContent = "Aucune commune trouvée.";
         };
