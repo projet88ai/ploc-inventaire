@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="label">
 <meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.7.2">
+<meta name="ploc:version" content="0.8.0">
 <meta name="ploc:category" content="organization">
 <meta name="ploc:permissions" content="write">
 <title>Compléter mes fiches</title>
@@ -97,6 +97,21 @@
     .picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .picks button { border-radius: 24px; min-height: 46px; padding: 8px 16px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--main); font-weight: 600; } .picks button[aria-pressed="true"] { background: var(--main); color: var(--on); } .picks small { display: block; font-weight: 400; font-size: .78rem; color: var(--muted); } .picks button[aria-pressed="true"] small { color: var(--on); }
     #wholeGo { width: 100%; background: transparent; color: var(--accent); font-weight: 600; }
     #toast { position: fixed; left: 16px; right: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); max-width: 608px; margin: 0 auto; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px; background: #0b2a38; color: #ecf6fa; font-size: .95rem; box-shadow: 0 8px 24px rgb(6 20 28 / .3); } #toast button { flex: none; background: transparent; color: #7dd3f0; font-weight: 700; }
+/*UI*/
+    /* Une couleur par rôle : bleu nuit pour agir, vert pour oui, ambre pour non, contour pour le reste, bleu clair pour ce qui est choisi. */
+    :root { --go: #0b4461; --onGo: #fff; --yes: #1c6b4f; --onYes: #fff; --no: #f2b04a; --onNo: #2b1a00; --edge: #8fb3c4; }
+    @media (prefers-color-scheme: dark) { :root { --go: #e6f6fc; --onGo: #0b2a38; --yes: #7fd0aa; --onYes: #06281b; --no: #f0b255; --onNo: #2b1a00; --edge: #56788a; } }
+    button.main, .file { background: var(--go); color: var(--onGo); font-weight: 700; }
+    button.yes { background: var(--yes); color: var(--onYes); font-weight: 700; } button.no { background: var(--no); color: var(--onNo); font-weight: 700; }
+    .row > button:not(.main, .yes, .no, [aria-pressed]), button.back { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--edge); }
+    button.back { font-weight: 700; color: var(--accent); }
+    button.danger, .row > button.danger { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); background: transparent; }
+    #jump { position: fixed; left: 0; right: 0; bottom: var(--dock, 0px); z-index: 4; padding: 6px 12px calc(6px + var(--safe, env(safe-area-inset-bottom))); background: var(--bg); border-top: 1px solid var(--line); }
+    #jump > div { max-width: 608px; margin: 0 auto; display: grid; grid-template-columns: 1fr 52px 64px 52px 1fr; gap: 6px; align-items: center; }
+    #jump button { min-height: 44px; padding: 0 6px; font-size: .92rem; font-weight: 700; background: var(--card); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--edge); }
+    #jump button:disabled { opacity: .35; } #jump span { text-align: center; font-size: .88rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+    body.jumping { padding-bottom: calc(80px + var(--dock, 0px) + env(safe-area-inset-bottom)); }
+    /*/UI*/
 </style>
 </head>
 <body>
@@ -123,6 +138,45 @@
     <dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
     <div id="toast" role="status" hidden><span></span><button type="button">Annuler</button></div>
     <dialog id="big"><div id="bigBox"><img alt="Photo de l'étiquette"></div><div class="row"><button type="button" id="bigNear">Agrandir</button><button type="button" id="bigShut" class="main">Fermer</button></div></dialog>
+<!--JUMP-->
+<nav id="jump" aria-label="Se déplacer dans la page" hidden><div><button type="button" data-to="top">Début</button><button type="button" data-to="-1" aria-label="Écran précédent">▲</button><span></span><button type="button" data-to="1" aria-label="Écran suivant">▼</button><button type="button" data-to="end">Fin</button></div></nav>
+<script>
+/* Long pages: one tap to the start or the end, or one screen at a time. */
+(() => {
+    const bar = document.getElementById("jump"), page = document.documentElement, calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const buttons = [...bar.querySelectorAll("button")];
+    const seen = node => node && node.getClientRects().length > 0;
+    let asked = 0;
+    function show() {
+        asked = 0;
+        const dock = document.querySelector(".dock"), height = seen(dock) ? dock.offsetHeight : 0, view = innerHeight;
+        const own = document.querySelector(".bar .main"), long = page.scrollHeight > view * 2.2 && !seen(own);
+        page.style.setProperty("--dock", height + "px");
+        page.style.setProperty("--safe", height ? "0px" : "env(safe-area-inset-bottom)");
+        bar.hidden = !long;
+        document.body.classList.toggle("jumping", long || height > 0);
+        if (!long) return;
+        const step = view - height - 140, last = page.scrollHeight - view, pages = Math.ceil(last / step) + 1;
+        const at = scrollY >= last - 4 ? pages : Math.min(pages, Math.round(scrollY / step) + 1);
+        bar.querySelector("span").textContent = at + " / " + pages;
+        buttons[0].disabled = buttons[1].disabled = scrollY < 4;
+        buttons[2].disabled = buttons[3].disabled = scrollY >= last - 4;
+    }
+    const plan = () => { asked ||= requestAnimationFrame(show); };
+    for (const b of buttons) b.addEventListener("click", () => {
+        const to = b.dataset.to, dock = parseFloat(page.style.getPropertyValue("--dock")) || 0;
+        if (to === "top") scrollTo(0, 0);
+        else if (to === "end") scrollTo(0, page.scrollHeight);
+        else scrollBy({ top: Number(to) * (innerHeight - dock - 140), behavior: calm.matches ? "auto" : "smooth" });
+    });
+    addEventListener("scroll", plan, { passive: true });
+    addEventListener("resize", plan);
+    new ResizeObserver(plan).observe(document.body);
+    new MutationObserver(plan).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+    plan();
+})();
+</script>
+<!--/JUMP-->
 <script>
 (() => {
     const $ = id => document.getElementById(id);

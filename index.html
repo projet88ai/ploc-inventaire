@@ -6,8 +6,8 @@
 <meta name="ploc:name" content="Inventaire de cave">
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
-<meta name="author" content="your-github-username">
-<meta name="ploc:version" content="0.15.0">
+<meta name="author" content="projet88ai">
+<meta name="ploc:version" content="0.16.0">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
@@ -155,6 +155,32 @@
     dialog { border: 0; border-radius: 22px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); }
     dialog::backdrop { background: rgba(11, 42, 56, .55); }
     dialog p { white-space: pre-line; }
+/*UI*/
+    /* Une couleur par rôle : bleu nuit pour agir, vert pour oui, ambre pour non, contour pour le reste, bleu clair pour ce qui est choisi. */
+    :root { --go: #0b4461; --onGo: #fff; --yes: #1c6b4f; --onYes: #fff; --no: #f2b04a; --onNo: #2b1a00; --edge: #8fb3c4; }
+    @media (prefers-color-scheme: dark) { :root { --go: #e6f6fc; --onGo: #0b2a38; --yes: #7fd0aa; --onYes: #06281b; --no: #f0b255; --onNo: #2b1a00; --edge: #56788a; } }
+    button.main, .file { background: var(--go); color: var(--onGo); font-weight: 700; }
+    button.yes { background: var(--yes); color: var(--onYes); font-weight: 700; } button.no { background: var(--no); color: var(--onNo); font-weight: 700; }
+    .row > button:not(.main, .yes, .no, [aria-pressed]), button.back { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--edge); }
+    button.back { font-weight: 700; color: var(--accent); }
+    button.danger, .row > button.danger { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); background: transparent; }
+    #jump { position: fixed; left: 0; right: 0; bottom: var(--dock, 0px); z-index: 4; padding: 6px 12px calc(6px + var(--safe, env(safe-area-inset-bottom))); background: var(--bg); border-top: 1px solid var(--line); }
+    #jump > div { max-width: 608px; margin: 0 auto; display: grid; grid-template-columns: 1fr 52px 64px 52px 1fr; gap: 6px; align-items: center; }
+    #jump button { min-height: 44px; padding: 0 6px; font-size: .92rem; font-weight: 700; background: var(--card); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--edge); }
+    #jump button:disabled { opacity: .35; } #jump span { text-align: center; font-size: .88rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+    body.jumping { padding-bottom: calc(80px + var(--dock, 0px) + env(safe-area-inset-bottom)); }
+    #notice { position: sticky; top: 8px; z-index: 6; cursor: pointer; box-shadow: inset 0 0 0 2px var(--main), 0 6px 20px rgb(6 20 28 / .16); }
+    .answer { gap: 12px; } .backBar { margin-bottom: 12px; } .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+    .dock > * { max-width: 608px; margin: 0 auto; } .dock p { margin: 0 0 6px; font-size: .92rem; line-height: 1.3; } .dock .main { min-height: 54px; font-size: 1.08rem; } .dock .row { flex-wrap: nowrap; }
+    #kinds > button { min-height: 44px; } #gaps .main { width: 100%; } .tools2 { display: grid; gap: 8px; margin: 0 0 10px; } .tools2 select, .tools2 input { margin: 0; background: var(--card); }
+    #others summary { min-height: 32px; font-weight: 600; cursor: pointer; } #others .row { margin-top: 10px; } #others p { margin: 16px 0 0; }
+    #gaps .picks li { padding: 4px 0; } #gaps .picks button { background: var(--card); min-height: 80px; } #gaps .picks .thumb { background: var(--field); }
+    .count { flex: none; text-align: right; font-size: .85rem; color: var(--muted); } .count b { display: block; font-size: 1.35rem; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; } .count.done { color: var(--ok); font-weight: 600; }
+    .huntTop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; } .huntTop span { color: var(--muted); font-size: .92rem; }
+    #hunt .card h2 { margin: 0 0 10px; } #hunt .head .thumb { background: var(--field); } .seat + .seat { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); } .seat .muted { margin: 10px 0; } .seat .row + .row, .seat .row + p { margin-top: 8px; }
+    .why button[aria-pressed] { flex: 1 1 40%; } .clue { padding: 12px 0; border-top: 1px solid var(--line); } .clue:first-of-type { border-top: 0; padding-top: 0; } .clue p { margin: 0 0 8px; } .clue p:last-child { margin: 0; }
+    .mini { display: grid; gap: 4px; justify-content: center; margin-top: 12px; }
+    /*/UI*/
 </style>
 </head>
 <body>
@@ -194,16 +220,19 @@
             </div>
         </div>
         <div id="paneGaps" hidden>
-            <div class="card kpis" id="kpis"></div>
-            <div id="gaps"></div>
-            <div class="card" id="part" hidden></div>
-            <p class="muted" id="applyHelp"></p>
-            <div class="row">
-                <button type="button" id="csv">Exporter en CSV</button>
-                <button type="button" class="main" id="apply">Corriger PLOC</button>
+            <div id="overview">
+                <div class="card kpis" id="kpis"></div>
+                <div class="row locs" id="kinds" role="group" aria-label="Type d'écart"></div>
+                <div id="gaps"></div>
+                <div class="card" id="part" hidden></div>
+                <details class="card" id="others"><summary>Autres actions</summary>
+                    <div class="row"><button type="button" id="csv">Exporter en CSV</button><button type="button" class="backup">Sauvegarder ma cave</button><button type="button" class="test">Tester sur une bouteille</button></div>
+                    <p class="muted" id="endHelp"></p>
+                    <div class="row"><button type="button" class="danger" id="end"></button></div>
+                </details>
             </div>
-            <div class="row" style="margin-top:24px"><button type="button" class="test">Tester sur une bouteille</button><button type="button" class="backup">Sauvegarder ma cave</button></div>
-            <div class="row" style="margin-top:8px"><button type="button" id="end">Terminer et effacer cet inventaire</button></div>
+            <div id="hunt" hidden></div>
+            <div class="dock"><div id="dockMain"><p id="applyHelp"></p><div class="row"><button type="button" class="main" id="apply"></button></div></div><div class="row" id="dockHunt" hidden><button type="button" id="huntPrev">‹ Précédent</button><button type="button" class="main" id="huntNext">Vin suivant ›</button></div></div>
         </div>
     </section>
 
@@ -218,6 +247,45 @@
     <dialog id="locDlg" aria-labelledby="locTitle"><h2 id="locTitle" style="margin:0 0 6px">Changer de cave</h2><p class="muted" style="margin-bottom:10px">Décoche celles à laisser de côté : seules les caves cochées seront corrigées.</p><div id="locs"></div><div class="row" style="margin-top:12px"><button type="button" id="locClose">Fermer</button></div></dialog>
     <dialog id="dlg"><p id="dlgText"></p><div class="row"><button type="button" id="dlgNo">Annuler</button><button type="button" class="main" id="dlgYes">Continuer</button></div></dialog>
 
+<!--JUMP-->
+<nav id="jump" aria-label="Se déplacer dans la page" hidden><div><button type="button" data-to="top">Début</button><button type="button" data-to="-1" aria-label="Écran précédent">▲</button><span></span><button type="button" data-to="1" aria-label="Écran suivant">▼</button><button type="button" data-to="end">Fin</button></div></nav>
+<script>
+/* Long pages: one tap to the start or the end, or one screen at a time. */
+(() => {
+    const bar = document.getElementById("jump"), page = document.documentElement, calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const buttons = [...bar.querySelectorAll("button")];
+    const seen = node => node && node.getClientRects().length > 0;
+    let asked = 0;
+    function show() {
+        asked = 0;
+        const dock = document.querySelector(".dock"), height = seen(dock) ? dock.offsetHeight : 0, view = innerHeight;
+        const own = document.querySelector(".bar .main"), long = page.scrollHeight > view * 2.2 && !seen(own);
+        page.style.setProperty("--dock", height + "px");
+        page.style.setProperty("--safe", height ? "0px" : "env(safe-area-inset-bottom)");
+        bar.hidden = !long;
+        document.body.classList.toggle("jumping", long || height > 0);
+        if (!long) return;
+        const step = view - height - 140, last = page.scrollHeight - view, pages = Math.ceil(last / step) + 1;
+        const at = scrollY >= last - 4 ? pages : Math.min(pages, Math.round(scrollY / step) + 1);
+        bar.querySelector("span").textContent = at + " / " + pages;
+        buttons[0].disabled = buttons[1].disabled = scrollY < 4;
+        buttons[2].disabled = buttons[3].disabled = scrollY >= last - 4;
+    }
+    const plan = () => { asked ||= requestAnimationFrame(show); };
+    for (const b of buttons) b.addEventListener("click", () => {
+        const to = b.dataset.to, dock = parseFloat(page.style.getPropertyValue("--dock")) || 0;
+        if (to === "top") scrollTo(0, 0);
+        else if (to === "end") scrollTo(0, page.scrollHeight);
+        else scrollBy({ top: Number(to) * (innerHeight - dock - 140), behavior: calm.matches ? "auto" : "smooth" });
+    });
+    addEventListener("scroll", plan, { passive: true });
+    addEventListener("resize", plan);
+    new ResizeObserver(plan).observe(document.body);
+    new MutationObserver(plan).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+    plan();
+})();
+</script>
+<!--/JUMP-->
 <script>
 (() => {
     const $ = id => document.getElementById(id);
@@ -811,6 +879,9 @@
         $("rowsUp").disabled = view.scrollTop < 4; $("rowsDown").disabled = view.scrollTop + view.clientHeight > view.scrollHeight - 4;
     }
 
+    /** Always at the top: the cross of PLOC closes the whole mini app, this one only goes one step back. */
+    function backBar(leave, text = "‹ Retour") { const bar = el("div", "backBar"); bar.append(button(text, leave, "back")); return bar; }
+
     /** Short sheet of a wine. `choose` is missing when it is only shown. */
     function renderSheet(box, id, back, choose) {
         const w = wines.get(id), previous = [...box.childNodes];
@@ -828,11 +899,11 @@
         }
         add("Prévue", places.slice(0, 4).join(" ; ") + (places.length > 4 ? " ; et " + (places.length - 4) + " autres" : ""));
         const actions = choose ? rowOf(button("C'est cette bouteille", () => choose(), "main")) : null;
-        const more = rowOf(button("Retour", () => { box.replaceChildren(...previous); for (const n of box.querySelectorAll(".thumb")) n.load?.(); back?.(); }));
+        const more = el("div", "row"), leave = () => { box.replaceChildren(...previous); for (const n of box.querySelectorAll(".thumb")) n.load?.(); back?.(); };
         if (!demo) more.append(button("Ouvrir la fiche PLOC", () => run(() => sdk.ui.openWine({ id }))));
         if (choose) more.append(button("Même vin, autre millésime ou contenance", () => run(() => renderForm(box, "", id, twin => choose(twin)))));
         more.style.marginTop = "8px";
-        box.replaceChildren(el("div", "bottle", label(id)), thumb(id, "div", "big"), ...(actions ? [actions] : []), more, list);
+        box.replaceChildren(backBar(leave), el("div", "bottle", label(id)), thumb(id, "div", "big"), ...(actions ? [actions] : []), more, list);
         box.scrollIntoView({ block: "start" });
     }
 
@@ -915,7 +986,7 @@
         actions.style.marginTop = "16px";
         const help = el("p", "muted", "La fiche est créée tout de suite dans PLOC, sans bouteille. Le stock et le casier suivront à la correction finale.");
         help.style.margin = "12px 0 0";
-        box.replaceChildren(el("div", "bottle", base ? "Autre millésime ou contenance" : "Nouvelle fiche"), form, wrong, twin, actions, help);
+        box.replaceChildren(backBar(leave), el("div", "bottle", base ? "Autre millésime ou contenance" : "Nouvelle fiche"), form, wrong, twin, actions, help);
         if (base) fields.vintage.focus(); else if (!name) fields.name.focus();
         box.scrollIntoView({ block: "start" });
     }
@@ -974,13 +1045,13 @@
                 const q = el("div", "ask");
                 q.append(el("div", "place", loc.name), el("div", "bottle", empties.length > 1 ? "Ces " + empties.length + " emplacements sont prévus vides. C'est bien le cas ?" : "Cet emplacement est prévu vide. C'est bien le cas ?"));
                 box.append(q, el("p", "muted", "S'il y a une bouteille dans l'un d'eux, touche d'abord son cercle vide sur le plan."),
-                    rowOf(button("Oui, vides", () => { for (const e of empties) e.status = OK; saveLoc(loc); advance(); }, "main")));
+                    rowOf(button("Oui, vides", () => { for (const e of empties) e.status = OK; saveLoc(loc); advance(); }, "yes")));
             } else {
                 const i = state.locs.findIndex(isOpen);
                 const size = Object.keys(loc.slots).length;
                 box.append(el("p", "bottle", size ? loc.name + " : tout est contrôlé" : "Aucune bouteille prévue hors casier"));
                 if (i >= 0) box.append(rowOf(button("Continuer avec " + state.locs[i].name, () => goTo(i), "main")));
-                else box.append(rowOf(button("Voir les écarts", () => tab(true), "main")));
+                else box.append(rowOf(button("Voir les écarts et valider", () => tab(true), "main")));
             }
             if (isLoose(loc)) {
                 const r = rowOf(button("J'ai trouvé une autre bouteille ici", () => {
@@ -1020,19 +1091,20 @@
         const answers = el("div", "row answer");
         if (s.want) {
             answers.append(
-                button("Oui", () => { answer(loc, key, OK); advance(); }, "main"),
+                button("Oui", () => { answer(loc, key, OK); advance(); }, "yes"),
                 button("Non", () => {
                     if (isLoose(loc)) { answer(loc, key, OTHER, null); advance(); return; }
+                    const before = { ...s };
                     answer(loc, key, UNKNOWN);              // the expected bottle is in the gap table from now on
                     renderCheck();
-                    renderPicker(box, loc, key, id => { answer(loc, key, OTHER, id); advance(); });
-                }));
+                    renderPicker(box, loc, key, id => { answer(loc, key, OTHER, id); advance(); }, () => { loc.slots[key] = before; if (trail[trail.length - 1] === key) trail.pop(); saveLoc(loc); now = key; renderCheck(); });
+                }, "no"));
         } else if (isLoose(loc)) {
             answers.append(button("Retirer cette bouteille", () => { delete loc.slots[key]; trail = trail.filter(k => k !== key); saveLoc(loc); advance(); }));
         } else {
             answers.append(
-                button("Oui, vide", () => { answer(loc, key, OK); advance(); }, "main"),
-                button("Non, une bouteille", () => renderPicker(box, loc, key, id => { answer(loc, key, OTHER, id); advance(); })));
+                button("Oui, vide", () => { answer(loc, key, OK); advance(); }, "yes"),
+                button("Non, une bouteille", () => renderPicker(box, loc, key, id => { answer(loc, key, OTHER, id); advance(); }), "no"));
         }
         box.append(answers);
 
@@ -1048,9 +1120,9 @@
     }
 
     /** "What is there instead?": empty, a bottle of the gap table, or any wine of the database. */
-    function renderPicker(box, loc, key, choose) {
+    function renderPicker(box, loc, key, choose, leave = renderCheck) {
         const slot = key && loc.slots[key];
-        box.replaceChildren();
+        box.replaceChildren(backBar(leave));
         box.append(placeCard(loc, key));
         if (slot?.want) box.append(el("p", "muted", label(slot.want) + " passe dans la table des écarts."));
         box.append(el("div", "bottle", slot?.want ? "Qu'y a-t-il à la place ?" : "Quelle bouteille as-tu trouvée ?"));
@@ -1121,6 +1193,17 @@
         search();
     }
 
+    // ---- Gaps: one kind at a time, one line per wine, and a sheet to look for each missing wine ----------------------
+
+    let kind = "", hunted = null, huntList = [], filterRack = "", filterText = "", dockAction = () => {};
+
+    /** Missing bottles, one entry per wine, in the order of the racks. */
+    function lostWines(t) {
+        const map = new Map();
+        for (const m of t.missing) map.set(m.slot.want, [...(map.get(m.slot.want) || []), m]);
+        return [...map].map(([id, seats]) => ({ id, seats, settled: seats.every(m => m.slot.chosen) }));
+    }
+
     function renderGaps() {
         const t = gapTable();
         const kpi = (big, small) => { const d = el("div"); d.append(el("b", "", String(big)), el("span", "", small)); return d; };
@@ -1128,61 +1211,252 @@
             kpi(t.checked ? Math.floor(100 * t.right / t.checked) + " %" : "–", "conformes"),
             kpi(t.missing.length, "à retrouver"), kpi(t.moved.length, "déplacées"), kpi(t.extra.length, "en trop"));
 
-        const block = (title, items) => {
-            if (!items.length) return [];
-            const card = el("div", "card"), ul = el("ul");
-            ul.append(...items);
-            card.append(ul);
-            return [el("h2", "", title), card];
-        };
         const item = (name, text) => { const li = el("li"); li.append(el("div", "name", name), el("div", "muted", text)); return li; };
         const open = at => { current = state.locs.indexOf(at.loc); now = at.key; trail = []; tab(false); renderCheck(); };
+        const under = (li, ...nodes) => { const r = rowOf(...nodes); r.style.marginTop = "8px"; li.append(r); };
+        const stock = t.todo ? [] : t.touched.filter(id => (t.counted[id] || 0) !== (state.snap[id] || 0) && !state.fixed[id]);
+        const kinds = [["lost", "À retrouver", t.missing.length], ["unknown", "À identifier", t.unknown.length], ["moved", "Déplacées", t.moved.length], ["extra", "En trop", t.extra.length], ["stock", "Stock à aligner", stock.length]].filter(k => k[2]);
+        if (!kinds.some(k => k[0] === kind)) kind = kinds[0]?.[0] || "";
+        $("kinds").replaceChildren(...kinds.map(([id, name, n]) => { const b = button(name + " " + n, () => { kind = id; renderGaps(); }); b.setAttribute("aria-pressed", String(id === kind)); return b; }));
+        $("kinds").hidden = !kinds.length;
 
-        const missing = t.missing.map(m => {
-            const li = item(label(m.slot.want), "Prévue : " + spot(m.loc, m.key));
-            const select = el("select");
-            select.setAttribute("aria-label", "Motif pour " + label(m.slot.want));
-            for (const [value, text] of partial() ? [LATER, ...REASONS] : REASONS) { const o = el("option", "", text); o.value = value; select.append(o); }
-            select.value = String(whyOf(m.slot));
-            select.disabled = state.done;
-            select.addEventListener("change", () => { m.slot.why = Number(select.value); m.slot.chosen = true; saveLoc(m.loc); renderGaps(); });
-            li.append(select);
-            return li;
-        });
-        const nodes = [
-            ...block("À identifier", t.unknown.map(u => {
+        const card = items => { const c = el("div", "card"), ul = el("ul"); ul.append(...items); c.append(ul); return [c]; };
+        const views = {
+            lost: () => renderLost(t),
+            unknown: () => card(t.unknown.map(u => {
                 const li = item(spot(u.loc, u.key), u.slot.want ? "Une autre bouteille que " + label(u.slot.want) : "Une bouteille, alors que l'emplacement est prévu vide");
-                const r = rowOf(button("Identifier", () => open(u))); r.style.marginTop = "8px"; li.append(r);
+                under(li, button("Identifier", () => open(u)));
                 return li;
             })),
-            ...block("À retrouver", missing),
-            ...block("Déplacées", t.moved.map(m => {
+            moved: () => card(t.moved.map(m => {
                 const li = item(label(m.to.slot.found), "Prévue : " + (m.from ? spot(m.from.loc, m.from.key) : m.was) + ". Trouvée : " + spot(m.to.loc, m.to.key));
                 if (m.aside && !isLoose(m.from.loc)) {
                     li.append(el("div", "muted", "« " + m.from.loc.name + " » est laissée de côté : cet emplacement y sera libéré, car la bouteille ne peut pas être aux deux endroits."));
-                    if (!state.done) { const r = rowOf(button("Non, c'est une bouteille en plus", () => { m.to.slot.added = true; saveLoc(m.to.loc); renderGaps(); })); r.style.marginTop = "8px"; li.append(r); }
+                    if (!state.done) under(li, button("Non, c'est une bouteille en plus", () => { m.to.slot.added = true; saveLoc(m.to.loc); renderGaps(); }));
                 }
                 return li;
             })),
-            ...block("En trop", t.extra.map(x => { const li = item(label(x.slot.found), "Trouvée : " + spot(x.loc, x.key) + (t.todo ? ". À confirmer, le contrôle n'est pas fini" : ""));
-                if (x.slot.added && !state.done) { const r = rowOf(button("Elle vient d'une autre cave", () => { delete x.slot.added; saveLoc(x.loc); renderGaps(); })); r.style.marginTop = "8px"; li.append(r); }
-                return li; })),
-            ...(t.todo ? [] : block("Stock à aligner", t.touched.filter(id => (t.counted[id] || 0) !== (state.snap[id] || 0) && !state.fixed[id])
-                .map(id => item(label(id), "PLOC : " + (state.snap[id] || 0) + ", réel : " + (t.counted[id] || 0)))))
-        ];
-        if (!nodes.length) { const c = el("div", "card"); c.append(el("p", "muted", t.checked ? "Aucun écart pour l'instant." : "Rien n'est encore contrôlé.")); nodes.push(c); }
-        $("gaps").replaceChildren(...nodes);
+            extra: () => card(t.extra.map(x => {
+                const li = item(label(x.slot.found), "Trouvée : " + spot(x.loc, x.key) + (t.todo ? ". À confirmer, le contrôle n'est pas fini" : ""));
+                if (x.slot.added && !state.done) under(li, button("Elle vient d'une autre cave", () => { delete x.slot.added; saveLoc(x.loc); renderGaps(); }));
+                return li;
+            })),
+            stock: () => card(stock.map(id => item(label(id), "PLOC : " + (state.snap[id] || 0) + ", réel : " + (t.counted[id] || 0))))
+        };
+        if (kind) $("gaps").replaceChildren(...views[kind]());
+        else { const c = el("div", "card"); c.append(el("p", "muted", t.checked ? "Aucun écart pour l'instant." : "Rien n'est encore contrôlé.")); $("gaps").replaceChildren(c); }
 
         renderPart(t);
-        const work = changes(t);
-        $("apply").disabled = !tested || state.done || t.todo > 0 || t.unknown.length > 0 || !(work.locs.length || work.wines.length);
-        $("applyHelp").textContent = state.done ? "PLOC a été corrigé." : t.todo ? "Correction possible quand tout est contrôlé : il reste " + plural(t.todo, "emplacement.", "emplacements.")
-            : t.unknown.length ? "Identifie d'abord les bouteilles inconnues." : $("apply").disabled ? "Rien à corriger dans PLOC." : "";
-        if (!tested && !state.done) $("applyHelp").textContent = "La correction est bloquée tant que « Tester sur une bouteille » n'est pas réussi sur ta cave. " + $("applyHelp").textContent.replace("Rien à corriger dans PLOC.", "");
+        renderDock(t);
+        $("end").textContent = state.done ? "Terminer cet inventaire" : "Abandonner et tout effacer";
+        $("end").className = state.done ? "main" : "danger";
+        $("endHelp").textContent = state.done ? "PLOC est corrigé : tu peux terminer et en commencer un autre plus tard." : "Attention : abandonner efface toutes tes réponses, sans corriger PLOC.";
+        if (state.done) $("others").open = true;
+        $("overview").hidden = !!hunted; $("hunt").hidden = !hunted;
+        if (hunted) renderHunt(t);
+    }
+
+    /** The missing wines: search, rack, then one line per wine. */
+    function renderLost(t) {
+        const all = lostWines(t), locs = [...new Set(t.missing.map(m => m.loc))], box = el("div"), tools = el("div", "tools2"), list = el("ul", "picks"), go = button("", () => hunt(shown[0].id), "main");
+        if (!locs.some(l => l.id === filterRack)) filterRack = "";
+        let shown = [];
+        const draw = () => {
+            const words = fold(filterText).split(" ").filter(Boolean);
+            const fits = all.filter(w => (!filterRack || w.seats.some(m => m.loc.id === filterRack)) && words.every(x => (wines.get(w.id)?.text || "").includes(x)));
+            shown = [...fits.filter(w => !w.settled), ...fits.filter(w => w.settled)];
+            if (!hunted) huntList = shown.map(w => w.id);        // the order stays the same while looking for them
+            const left = shown.filter(w => !w.settled).length;
+            go.textContent = left ? "Chercher " + (left > 1 ? "ces " + left + " vins un par un" : "ce vin") : "Revoir les fiches une par une";
+            go.hidden = !shown.length || state.done;
+            list.replaceChildren(...shown.map(w => {
+                const li = el("li"), b = button("", () => hunt(w.id)), text = el("span", "txt", label(w.id)), hex = wines.get(w.id)?.hex, count = el("span", "count" + (w.settled ? " done" : ""));
+                b.disabled = state.done;
+                b.style.setProperty("--robe", isHex(hex) ? hex : "var(--line)");
+                text.append(el("small", "", wines.get(w.id)?.info || ""), el("small", "", spot(w.seats[0].loc, w.seats[0].key) + (w.seats.length > 1 ? " (+" + (w.seats.length - 1) + ")" : "")));
+                if (w.settled) count.textContent = [...new Set(w.seats.map(m => reasonName(whyOf(m.slot))))].join(", ");
+                else count.append(el("b", "", String(w.seats.length)), w.seats.length > 1 ? "bouteilles" : "bouteille");
+                b.append(thumb(w.id), text, count);
+                li.append(b);
+                return li;
+            }), ...(shown.length ? [] : [el("li", "muted", "Aucun vin à retrouver avec ce filtre.")]));
+        };
+        if (all.length > 5 || filterText) {
+            const find = el("input"); find.type = "search"; find.placeholder = "Vin, appellation, couleur…"; find.value = filterText; find.setAttribute("aria-label", "Chercher un vin à retrouver");
+            find.addEventListener("input", () => { filterText = find.value; draw(); });
+            tools.append(find);
+        }
+        if (locs.length > 1) {
+            const pick = el("select"); pick.setAttribute("aria-label", "Cave");
+            for (const [value, name] of [["", "Toutes les caves"], ...locs.map(l => [l.id, l.name + " (" + t.missing.filter(m => m.loc === l).length + ")"])]) { const o = el("option", "", name); o.value = value; pick.append(o); }
+            pick.value = filterRack;
+            pick.addEventListener("change", () => { filterRack = pick.value; draw(); });
+            tools.append(pick);
+        }
+        draw();
+        tools.append(go);
+        box.append(tools, list);
+        return [box];
+    }
+    const reasonName = why => why === KEEP ? "À ranger plus tard" : REASONS.find(r => r[0] === why)?.[1] || REASONS[0][1];
+
+    function hunt(id) { hunted = id; renderGaps(); scrollTo(0, 0); }
+    function turnHunt(step) {
+        const lost = new Set(gapTable().missing.map(m => m.slot.want)), at = huntList.indexOf(hunted);
+        let i = at + step;
+        while (huntList[i] && !lost.has(huntList[i])) i += step;    // found meanwhile
+        hunt(huntList[i] || null);
+    }
+
+    /** The sheet of one missing wine: where it should be, where it may be, and what to answer. */
+    function renderHunt(t) {
+        const box = $("hunt"), id = hunted, seats = t.missing.filter(m => m.slot.want === id), w = wines.get(id), at = huntList.indexOf(id);
+        const again = () => { renderGaps(); };
+        const top = el("div", "huntTop");
+        top.append(button("‹ Tous les écarts", () => hunt(null), "back"), el("span", "", at >= 0 ? "Vin " + (at + 1) + " sur " + huntList.length : ""));
+        const card = el("div", "card"), head = el("div", "head"), text = el("div");
+        head.style.setProperty("--robe", isHex(w?.hex) ? w.hex : "var(--line)");
+        text.append(el("div", "bottle", label(id)), el("div", "muted", w?.info || ""), sizeTag(id));
+        head.append(thumb(id), text);
+        card.append(head);
+        const nodes = [top, card];
+
+        if (!seats.length) {
+            const c = el("div", "card");
+            c.append(el("p", "bottle", "Retrouvée"), el("p", "muted", "Toutes les bouteilles de ce vin ont une place. Passe au vin suivant."));
+            nodes.push(c);
+        }
+
+        // 1. Clues, the most likely first.
+        const clues = [];
+        const clue = (message, ...buttons) => { const d = el("div", "clue"); d.append(el("p", "", message)); if (buttons.length) d.append(rowOf(...buttons)); clues.push(d); };
+        if (seats.length) {
+            for (const x of t.extra.map(x => ({ x, score: alike(id, x.slot.found) })).filter(c => c.score).sort((a, b) => b.score - a.score).slice(0, 3))
+                clue("Tu as noté « " + label(x.x.slot.found) + " », en trop, ici : " + spot(x.x.loc, x.x.key) + ". Est-ce plutôt celle que tu cherches ?", button("Oui, c'était elle", () => { place(x.x.loc, x.x.key, id); again(); }, "yes"));
+            for (const u of t.unknown.slice(0, 4))
+                clue("Une bouteille reste à identifier : " + spot(u.loc, u.key) + ".", button("C'est elle", () => { place(u.loc, u.key, id); again(); }, "yes"));
+            const others = [];
+            for (const loc of state.locs) for (const key of keysOf(loc)) { const s = loc.slots[key]; if ((loc.off ? s.want : actual(s)) === id) others.push(spot(loc, key)); }
+            if (others.length) clue(plural(others.length, "autre bouteille de ce vin est ici", "autres bouteilles de ce vin sont ici") + ", regarde autour : " + others.slice(0, 3).join(" ; ") + (others.length > 3 ? " ; et " + (others.length - 3) + " autres" : "") + ".");
+        }
+        if (clues.length) { const c = el("div", "card"); c.append(el("h2", "", "Pistes"), ...clues); nodes.push(c); }
+
+        // 2. Each missing bottle.
+        if (seats.length) {
+            const c = el("div", "card");
+            c.append(el("h2", "", seats.length > 1 ? seats.length + " bouteilles à retrouver" : "Où elle devait être"));
+            for (const m of seats) {
+                const seat = el("div", "seat"), s = m.slot;
+                seat.append(placeCard(m.loc, m.key));
+                seat.append(el("p", "muted", s.status === UNKNOWN ? "À sa place : une bouteille à identifier." : s.found ? "À sa place, tu as trouvé : " + label(s.found) + "." : isLoose(m.loc) ? "Tu ne l'as pas trouvée hors casier." : "Tu as trouvé cet emplacement vide."));
+                const spots = el("div", "mini");
+                seat.append(rowOf(button("Elle est bien là", () => run(async () => {
+                    if (s.found && !await ask("Remplacer ta réponse ?\n\nTu avais noté « " + label(s.found) + " » à cet emplacement.", "Remplacer")) return;
+                    place(m.loc, m.key, id); again();
+                }), "yes"), button("Trouvée ailleurs", () => elsewhere(spots, id, m, again))), spots);
+                const why = el("div", "row why");
+                for (const [value, name] of partial() ? [LATER, ...REASONS] : REASONS) {
+                    const b = button(value === KEEP ? "À ranger plus tard" : name, () => { s.why = value; s.chosen = true; saveLoc(m.loc); again(); });
+                    b.setAttribute("aria-pressed", String(!!s.chosen && whyOf(s) === value));
+                    why.append(b);
+                }
+                seat.append(el("p", "muted", "Pas retrouvée ? Dis pourquoi :"), why);
+                c.append(seat);
+            }
+            nodes.push(c);
+        }
+        box.replaceChildren(...nodes);
+        $("huntPrev").disabled = at <= 0;
+        $("huntNext").textContent = at >= 0 && at < huntList.length - 1 ? "Vin suivant ›" : "Fin de la liste";
+    }
+
+    /** Close names, for a bottle read too fast: same wine in another year or size, then same maker, then same appellation and color. */
+    function alike(a, b) {
+        const x = wines.get(a), y = wines.get(b);
+        if (!x || !y || a === b) return 0;
+        const bare = w => fold(w.name).replace(/\b(1[89]|20)\d\d\b/g, "").trim();
+        if (bare(x) === bare(y)) return 4;
+        if (x.owner && x.owner === y.owner) return 3;
+        const small = new Set(["chateau", "domaine", "clos", "mas", "cave", "cuvee", "saint", "les", "des", "the", "vin"]), words = w => new Set(bare(w).split(" ").filter(k => k.length > 2 && !small.has(k)));
+        const mine = words(x), common = [...words(y)].filter(k => mine.has(k)).length;
+        if (common >= 2) return 2;
+        return x.appellation && x.appellation === y.appellation && x.color === y.color ? 1 : 0;
+    }
+
+    /** Writes what is really in a slot. */
+    function place(loc, key, id) {
+        const s = loc.slots[key];
+        s.status = s.want === id ? OK : OTHER;
+        s.found = s.want === id ? null : id;
+        delete s.gone; delete s.added; delete s.chosen;
+        saveLoc(loc);
+    }
+
+    /** "Found elsewhere": out of the racks, or a slot to touch on the plan of a rack. */
+    function elsewhere(box, id, m, again) {
+        if (box.childNodes.length) return box.replaceChildren();
+        const loose = state.locs.find(isLoose), list = active().filter(l => !isLoose(l) && Object.keys(l.slots).length), pick = el("select"), grid = el("div", "grid"), help = el("p", "muted", "Touche l'emplacement où elle se trouve.");
+        pick.setAttribute("aria-label", "Casier où elle se trouve");
+        for (const l of list) { const o = el("option", "", l.name); o.value = l.id; pick.append(o); }
+        pick.value = list.includes(m.loc) ? m.loc.id : list[0]?.id;
+        const draw = () => {
+            const loc = list.find(l => l.id === pick.value);
+            if (!loc) return;
+            const side = sides(loc), names = [];
+            grid.style.gridTemplateColumns = "22px repeat(" + loc.columns + ", minmax(0, 44px))";
+            const add = (text, row, column) => { const n = el("span", "axis", text); n.setAttribute("aria-hidden", "true"); n.style.gridRow = String(row); n.style.gridColumn = String(column); names.push(n); };
+            for (let c = 0; c < loc.columns; c++) add(side.column(c), 1, c + 2);
+            for (let l = 0; l < loc.rows; l++) add(side.row(l), l + 2, 1);
+            grid.replaceChildren(...names, ...keysOf(loc).map(key => {
+                const s = loc.slots[key], here = s.status === TODO ? s.want : actual(s), hex = wines.get(here)?.hex, [row, column] = key.split("|").map(Number);
+                const b = button(s.status === UNKNOWN ? "?" : "", () => run(async () => {
+                    if (here && here !== id && !await ask("Remplacer ta réponse ?\n\n" + spot(loc, key) + " contient « " + label(here) + " » d'après ton contrôle.", "Remplacer")) return;
+                    if (here === id) return notice("Une bouteille de ce vin est déjà notée à cet emplacement.");
+                    place(loc, key, id); again();
+                }), "cell" + (here || s.status === UNKNOWN ? " ok" : " empty"));
+                if (isHex(hex)) { b.style.setProperty("--robe", hex); b.style.setProperty("--robeText", darkRobe(hex) ? "#fff" : "#241a2b"); }
+                b.setAttribute("aria-label", spot(loc, key) + ", " + (here ? label(here) : s.status === UNKNOWN ? "à identifier" : "vide"));
+                b.style.gridRow = String(row + 2); b.style.gridColumn = String(column + 2);
+                return b;
+            }));
+        };
+        pick.addEventListener("change", draw);
+        // A loose bottle: only when the loose ones are part of this inventory, otherwise it stays in stock, to be put away later.
+        const out = button("Elle est hors casier", () => {
+            if (loose && !loose.off) { let n = 1; while (loose.slots["x" + n]) n++; loose.slots["x" + n] = Object.assign(freshSlot(null), { status: OTHER, found: id }); saveLoc(loose); }
+            else { m.slot.why = KEEP; m.slot.chosen = true; saveLoc(m.loc); }
+            again();
+        });
+        box.style.display = "block";
+        box.append(...(isLoose(m.loc) ? [] : [rowOf(out)]), ...(list.length ? [pick, help, grid] : []));
+        draw();
+    }
+
+    /** The button always in sight: the next thing to do before PLOC can be corrected, then the correction. */
+    function renderDock(t) {
+        const go = $("apply"), help = $("applyHelp"), work = changes(t);
+        $("dockMain").hidden = !!hunted; $("dockHunt").hidden = !hunted;
+        const set = (text, title, action) => { help.textContent = text; go.textContent = title; go.disabled = !action; dockAction = action || (() => {}); };
+        const empties = [];
+        for (const loc of active()) for (const s of Object.values(loc.slots)) if (s.status === TODO && !s.want) empties.push(s);
+        if (state.done) return set("PLOC est corrigé.", "Partager le résultat", () => run(exportCsv));
+        if (t.todo && t.todo === empties.length) return set("Il ne reste que des emplacements prévus vides.", empties.length > 1 ? "Confirmer les " + empties.length + " emplacements vides" : "Confirmer l'emplacement vide", () => run(async () => {
+            if (!await ask("Ces emplacements sont-ils bien vides ?\n\n" + plural(empties.length, "emplacement prévu vide n'a pas été contrôlé.", "emplacements prévus vides n'ont pas été contrôlés.") + " Si l'un d'eux contient une bouteille, annule et touche-le sur le plan.", "Oui, vides")) return;
+            for (const s of empties) s.status = OK;
+            for (const loc of active()) saveLoc(loc);
+            render();
+        }));
+        if (t.todo) return set("Correction possible quand tout est contrôlé.", "Contrôler " + plural(t.todo, "emplacement restant", "emplacements restants"), () => { tab(false); firstOpen(); });
+        if (t.unknown.length) return set("Dernière étape avant de valider.", "Identifier " + plural(t.unknown.length, "bouteille", "bouteilles"), () => { kind = "unknown"; renderGaps(); scrollTo(0, 0); });
+        if (!(work.locs.length || work.wines.length)) return set("Ta cave et PLOC sont identiques.", "Rien à corriger", null);
+        if (!tested) return set("À faire une seule fois, avant la première correction.", "Faire le test sur une bouteille", () => run(test));
+        const lost = lostWines(t).filter(w => !w.settled).reduce((n, w) => n + w.seats.length, 0);
+        set(lost ? plural(lost, "bouteille reste", "bouteilles restent") + " à retrouver. " + (partial() ? (lost > 1 ? "Elles resteront" : "Elle restera") + " en stock, hors casier." : "Si tu valides, " + (lost > 1 ? "elles sortiront" : "elle sortira") + " du stock.") : "Tout est prêt.", "Valider et corriger PLOC", () => run(apply));
     }
 
     function tab(gaps) {
         $("paneCheck").hidden = gaps; $("paneGaps").hidden = !gaps;
+        hunted = null;
         $("tabCheck").setAttribute("aria-pressed", String(!gaps)); $("tabGaps").setAttribute("aria-pressed", String(gaps));
         if (gaps) renderGaps(); else renderCheck();
         scrollTo(0, 0);
@@ -1250,7 +1524,7 @@
             if (aside.length) box.append(el("p", "", "Restent à inventorier : " + aside.map(l => l.name).join(", ") + "."), rowOf(button("Continuer avec ces caves", () => run(goOn), "main")));
         } else if (t.todo && ready.length) {
             box.append(el("p", "", "Tu peux corriger sans attendre les autres caves. Terminée" + (ready.length > 1 ? "s" : "") + " : " + ready.map(l => l.name).join(", ") + "."),
-                rowOf(button(ready.length > 1 ? "Me limiter à ces caves" : "Me limiter à cette cave", () => { choose(state.locs.filter(l => !ready.includes(l)), false); renderGaps(); }, "main")));
+                rowOf(button(ready.length > 1 ? "Me limiter à ces caves" : "Me limiter à cette cave", () => { choose(state.locs.filter(l => !ready.includes(l)), false); renderGaps(); })));
         } else if (aside.length) box.append(el("p", "muted", "Laissées de côté, non modifiées sauf mention contraire : " + aside.map(l => l.name).join(", ") + "."));
         box.hidden = !box.childNodes.length;
     }
@@ -1480,11 +1754,13 @@
         if (!tested || state.done || t.todo || t.unknown.length) return;
         const cells = work.locs.reduce((n, l) => n + Object.values(l.slots).filter(s => s.status === OTHER).length, 0);
         const gap = id => (t.counted[id] || 0) - (state.snap[id] || 0);
+        const lost = t.missing.length - t.kept.length;
         const plus = work.wines.reduce((n, id) => n + Math.max(0, gap(id)), 0), minus = work.wines.reduce((n, id) => n + Math.max(0, -gap(id)), 0);
         if (!await ask("Corriger PLOC ?\n\n" + (partial() ? "Caves traitées : " + active().filter(l => Object.keys(l.slots).length).map(l => l.name).join(", ") + "\n\n" : "") + plural(cells, "emplacement mis à jour", "emplacements mis à jour") + "\n"
             + (t.freed.length ? plural(t.freed.length, "emplacement libéré dans une cave laissée de côté", "emplacements libérés dans des caves laissées de côté") + "\n" : "")
             + (t.kept.length ? plural(t.kept.length, "bouteille gardée en stock, hors casier", "bouteilles gardées en stock, hors casier") + "\n" : "")
-            + plural(minus, "bouteille sortie du stock", "bouteilles sorties du stock") + "\n" + plural(plus, "bouteille ajoutée au stock", "bouteilles ajoutées au stock"), "Corriger")) return;
+            + plural(minus, "bouteille sortie du stock", "bouteilles sorties du stock") + "\n" + plural(plus, "bouteille ajoutée au stock", "bouteilles ajoutées au stock")
+            + (lost ? "\n\n" + plural(lost, "bouteille n'est pas retrouvée et sortira", "bouteilles ne sont pas retrouvées et sortiront") + " du stock." : ""), "Corriger")) return;
         await locked(async () => {
             notice("Vérification de la cave…");
             const moved = await resync();
@@ -1634,7 +1910,7 @@
     }
 
     async function end() {
-        if (!await ask(state.done ? "Effacer cet inventaire ? Les corrections faites dans PLOC restent." : "Effacer cet inventaire ? Toutes tes réponses seront perdues.", "Effacer")) return;
+        if (!await ask(state.done ? "Effacer cet inventaire ? Les corrections faites dans PLOC restent." : "Effacer cet inventaire ?\n\nIl n'a pas été validé : PLOC ne sera pas corrigé et toutes tes réponses seront perdues.", "Effacer")) return;
         await writes;
         for (const loc of state.locs) await store.remove("loc." + loc.id);
         await store.remove("session");
@@ -1698,7 +1974,10 @@
         await sdk.ui.openRack({ id: state.locs[current].id });
     }));
     $("csv").addEventListener("click", () => run(exportCsv));
-    $("apply").addEventListener("click", () => run(apply));
+    $("apply").addEventListener("click", () => dockAction());
+    $("notice").addEventListener("click", () => notice(""));
+    $("huntPrev").addEventListener("click", () => turnHunt(-1));
+    $("huntNext").addEventListener("click", () => turnHunt(1));
     for (const b of document.querySelectorAll(".test")) b.addEventListener("click", () => run(test));
     for (const b of document.querySelectorAll(".backup")) b.addEventListener("click", () => run(backup));
     $("fixShow").addEventListener("click", () => { $("fixList").hidden = !$("fixList").hidden; renderFix(); });
