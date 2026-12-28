@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="label">
 <meta name="description" content="Repère les informations qui manquent dans tes fiches, propose des valeurs avec leur source, et ne les écrit dans PLOC qu'après ton accord.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.7.1">
+<meta name="ploc:version" content="0.7.2">
 <meta name="ploc:category" content="organization">
 <meta name="ploc:permissions" content="write">
 <title>Compléter mes fiches</title>
@@ -472,12 +472,13 @@
     }
     // One sheet after another: the next one opens at once while PLOC writes the one before.
     let turnLine = Promise.resolve(), agreed = false, session = [], done = 0, waiting2 = 0;
+    async function agree() {
+        if (!agreed && !await ask("Enregistrer au fil des fiches ?\n\nChaque valeur ou photo que tu valides est écrite tout de suite dans la fiche du vin affiché, dans PLOC. Ta cave est sauvegardée avant, et tu peux annuler les valeurs après chaque fiche.", "Commencer")) return false;
+        agreed = true;
+        return backup();
+    }
     async function later(id, wanted, expected) {
-        if (!agreed) {
-            if (!await ask("Enregistrer au fil des fiches ?\n\nChaque valeur que tu valides est écrite tout de suite dans PLOC. Ta cave est sauvegardée avant, et tu peux annuler à tout moment.", "Commencer")) return false;
-            agreed = true;
-        }
-        if (!await backup()) return false;
+        if (!await agree()) return false;
         waiting2++;
         turnLine = turnLine.then(async () => {
             const before = report, kept = last, r = await writeAll([[id, wanted, expected]]), entry = last === kept ? null : last[0];
@@ -860,7 +861,7 @@
         const zone = el("div"), look = src => {
             const img = el("img", "try"); img.src = src; img.alt = "Photo choisie";
             zone.replaceChildren(img, rowOf(button("Autre photo", () => zone.replaceChildren()), button("Ajouter cette photo", () => run(async () => {
-                if (!await backup()) return;
+                if (!await agree()) return;
                 await turnLine; await addPhoto(w.id, src);
                 small.delete(w.id); w.photo = true; think();
                 if (gap !== "photo") { open(w.id, true); return say("Photo ajoutée."); }
