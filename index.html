@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.16.0">
+<meta name="ploc:version" content="0.16.2">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
@@ -190,7 +190,7 @@
     </header>
     <p class="banner" id="notice" role="status" hidden></p>
 
-    <section id="report" class="card" aria-live="polite" hidden><h2 style="margin-top:0">Test de correction</h2><ul class="steps" id="steps"></ul></section>
+    <section id="report" class="card" aria-live="polite" hidden><h2 style="margin-top:0">Test de correction</h2><ul class="steps" id="steps"></ul><div class="row" style="margin-top:12px"><button type="button" id="reportClose">Fermer ce rapport</button></div></section>
 
     <section id="start" class="card" hidden>
         <p>À chaque emplacement, dis si la bouteille prévue est bien là. Si ce n'est pas le cas, elle passe dans la table des écarts et tu indiques celle que tu trouves.</p>
@@ -1367,7 +1367,7 @@
         }
         box.replaceChildren(...nodes);
         $("huntPrev").disabled = at <= 0;
-        $("huntNext").textContent = at >= 0 && at < huntList.length - 1 ? "Vin suivant ›" : "Fin de la liste";
+        $("huntNext").textContent = at >= 0 && at < huntList.length - 1 ? "Vin suivant ›" : "Terminer et valider ›";
     }
 
     /** Close names, for a bottle read too fast: same wine in another year or size, then same maker, then same appellation and color. */
@@ -1448,10 +1448,10 @@
         }));
         if (t.todo) return set("Correction possible quand tout est contrôlé.", "Contrôler " + plural(t.todo, "emplacement restant", "emplacements restants"), () => { tab(false); firstOpen(); });
         if (t.unknown.length) return set("Dernière étape avant de valider.", "Identifier " + plural(t.unknown.length, "bouteille", "bouteilles"), () => { kind = "unknown"; renderGaps(); scrollTo(0, 0); });
-        if (!(work.locs.length || work.wines.length)) return set("Ta cave et PLOC sont identiques.", "Rien à corriger", null);
+        if (!(work.locs.length || work.wines.length)) return set("Plus rien à corriger : ta cave et PLOC sont identiques.", "Vérifier et terminer", () => run(finish));
         if (!tested) return set("À faire une seule fois, avant la première correction.", "Faire le test sur une bouteille", () => run(test));
         const lost = lostWines(t).filter(w => !w.settled).reduce((n, w) => n + w.seats.length, 0);
-        set(lost ? plural(lost, "bouteille reste", "bouteilles restent") + " à retrouver. " + (partial() ? (lost > 1 ? "Elles resteront" : "Elle restera") + " en stock, hors casier." : "Si tu valides, " + (lost > 1 ? "elles sortiront" : "elle sortira") + " du stock.") : "Tout est prêt.", "Valider et corriger PLOC", () => run(apply));
+        set(lost ? plural(lost, "bouteille reste", "bouteilles restent") + " à retrouver. " + (partial() ? (lost > 1 ? "Elles resteront" : "Elle restera") + " en stock, hors casier." : "Si tu valides, " + (lost > 1 ? "elles sortiront" : "elle sortira") + " du stock, avec le motif « Introuvable ».") : "Tout est prêt.", "Valider et corriger PLOC", () => run(apply));
     }
 
     function tab(gaps) {
@@ -1629,12 +1629,15 @@
         const before = await io.stock(id), diff = target - before;
         if (!diff) return false;
         const known = new Set((await io.moves(id)).map(o => o.id)), byReason = new Map();
-        for (let i = 0; i < -diff; i++) { const why = reasons[i] ?? REASONS[0][0]; byReason.set(why, (byReason.get(why) || 0) + 1); }
+        // PLOC computes the stock from the history: the movement brings the history to the target, not only the sheet.
+        // A movement already saved by a stopped correction is then not written twice.
+        const net = await netOf(id), step = net === null ? diff : target - net;
+        for (let i = 0; i < -step; i++) { const why = reasons[i] ?? REASONS[0][0]; byReason.set(why, (byReason.get(why) || 0) + 1); }
         let reason = "", direct = false;
         await io.lock();
         try {
             // PLOC computes the stock from the racks and the movements: a quantity written on the sheet is not kept.
-            if (diff > 0) await io.move(id, REASONS[0][0], diff, 0);
+            if (step > 0) await io.move(id, REASONS[0][0], step, 0);
             for (const [why, n] of byReason) await io.move(id, why, 0, n);
             if (await settledStock(id, target) !== target) {
                 direct = true;
@@ -1646,6 +1649,11 @@
         await undoStock(id, known);
         try { if (await io.stock(id) !== before) await setBottles(id, before); } catch (e) { /* the stock is read again just below */ }
         throw new Error("PLOC n'a pas donné le stock attendu pour « " + label(id) + " »" + reason + ". " + (await io.stock(id) === before ? "Le stock a été remis comme avant" : "Vérifie ce vin : son stock était de " + before));
+    }
+    /** Bottles in minus bottles out in the history of a wine, or null when PLOC does not compute its stock from it. */
+    async function netOf(id) {
+        if (demo || (await sdk.cellar.wine.get(id))?.inventoryMode) return null;
+        return (await io.moves(id, true)).reduce((n, o) => n + (o.purchases || 0) - (o.consumptions || 0), 0);
     }
     async function undoStock(id, known, all) {
         for (const order of await io.moves(id, all)) if (!known.has(order.id)) { try { await order.delete(); } catch (e) { /* the caller reads the stock again */ } }
@@ -1666,6 +1674,12 @@
         for (const loc of state.locs) {
             if (loc.saved) for (const s of Object.values(loc.slots)) if (s.status === OTHER) { s.want = s.found; s.found = null; s.status = OK; }
             loc.saved = false;
+        }
+        // Loose bottles of the corrected wines: the missing ones are out, the found ones are in.
+        for (const loc of state.locs.filter(isLoose)) for (const [key, s] of Object.entries(loc.slots)) {
+            if (s.status !== OTHER) continue;
+            if (s.want && !s.found && state.fixed[s.want] && !(t.kept.some(m => m.slot === s))) delete loc.slots[key];
+            else if (!s.want && state.fixed[s.found]) { s.want = s.found; s.found = null; s.status = OK; }
         }
         for (const id in state.fixed) { state.snap[id] = t.counted[id] || 0; state.base[id] = t.raw[id] || 0; }
         state.fixed = {};
@@ -1688,22 +1702,31 @@
         for (const loc of state.locs) if (!live.locs.some(l => l.id === loc.id)) touch(loc, ...Object.values(loc.slots).map(s => s.want));
         for (const id of new Set([...Object.keys(state.snap), ...Object.keys(live.snap)]))
             if ((state.snap[id] || 0) !== (wines.get(id)?.bottles || 0)) { wineIds.add(id); names.add(label(id)); }
-        if (!names.size) return [];
-
-        const valid = s => s && !wineIds.has(s.want) && !wineIds.has(s.found);
+        // What was seen in the cellar stays true when only the stock changed in PLOC. Only new or changed slots are opened.
         for (const loc of live.locs) {
             const before = old.get(loc.id)?.slots || {};
             if (!isLoose(loc)) {
-                for (const key in loc.slots) if (valid(before[key]) && before[key].want === loc.slots[key].want) loc.slots[key] = before[key];
+                for (const key in loc.slots) if (before[key] && before[key].want === loc.slots[key].want) loc.slots[key] = before[key];
                 continue;
             }
-            const kept = Object.entries(before).filter(([, s]) => valid(s)), slots = {};
-            const again = Object.values(loc.slots).filter(s => wineIds.has(s.want));
+            const slots = {}, room = {}, extra = Object.values(before).filter(s => !s.want);
+            for (const s of Object.values(loc.slots)) room[s.want] = (room[s.want] || 0) + 1;
+            const kept = Object.values(before).filter(s => s.want).sort((a, b) => (a.status === OTHER) - (b.status === OTHER));
             let n = 0, x = 0;
-            for (const s of [...kept.filter(([, k]) => k.want).map(k => k[1]), ...again]) slots["n" + (++n)] = s;
-            for (const [, s] of kept.filter(([, k]) => !k.want)) slots["x" + (++x)] = s;
+            for (const s of kept) {                         // fewer loose bottles than before: the missing ones are out already
+                if (room[s.want] > 0) room[s.want]--;
+                else if (wineIds.has(s.want) || s.status === OTHER) continue;
+                slots["n" + (++n)] = s;
+            }
+            for (const id of wineIds) for (; room[id] > 0; room[id]--) {
+                const i = extra.findIndex(s => s.found === id);     // found by hand, and now known by PLOC
+                slots["n" + (++n)] = i >= 0 ? Object.assign(freshSlot(id), { status: OK }) : freshSlot(id);
+                if (i >= 0) extra.splice(i, 1);
+            }
+            for (const s of extra) slots["x" + (++x)] = s;
             loc.slots = slots;
         }
+        if (!names.size) { for (const loc of state.locs) if (isLoose(loc)) { loc.slots = live.locs.find(isLoose).slots; saveLoc(loc); } return []; }
         for (const id of wineIds) { state.snap[id] = wines.get(id)?.bottles || 0; delete state.owed[id]; state.base[id] = live.base[id] || 0; }
         state.bag = state.bag.filter(b => !wineIds.has(b.id));
         for (const loc of state.locs) if (!live.locs.some(l => l.id === loc.id)) queue(() => store.remove("loc." + loc.id));
@@ -1764,7 +1787,10 @@
         await locked(async () => {
             notice("Vérification de la cave…");
             const moved = await resync();
-            if (moved.length) { firstOpen(); render(); return notice("La cave a changé dans PLOC depuis le contrôle. Rien n'a été corrigé, contrôle à nouveau ce qui reste ouvert : " + moved.join(", ") + "."); }
+            if (moved.length) {
+                firstOpen(); render();
+                return notice("PLOC a changé depuis le contrôle (" + moved.slice(0, 5).join(", ") + (moved.length > 5 ? "…" : "") + "). Tes réponses sont gardées. " + (gapTable().todo ? "Contrôle ce qui reste ouvert, puis valide à nouveau." : "Suis le bouton du bas pour finir."));
+            }
             if (!await io.backup() && !await ask("La sauvegarde de la cave a échoué. Corriger quand même ?", "Corriger sans sauvegarde")) return notice("Correction annulée, rien n'a été modifié.");
             notice("Correction en cours, ne ferme pas la page…");
             try {
@@ -1795,7 +1821,10 @@
                     if (isLoose(loc)) continue;
                     if (!same(contents(await io.rack(loc.id)), Object.fromEntries(Object.entries(loc.slots).map(([k, s]) => [k, loc.off ? s.want : actual(s)])))) throw new Error("« " + loc.name + " » a changé pendant la correction du stock, vérifie ce casier");
                 }
-                for (const id of concerned) if (await io.stock(id) !== (t.counted[id] || 0)) {
+                for (const id of concerned) if (await settledStock(id, t.counted[id] || 0) !== (t.counted[id] || 0)) {
+                    const goal = t.counted[id] || 0;        // PLOC may have computed it again: the history is right, so is the target
+                    await setBottles(id, goal);
+                    if (await settledStock(id, goal) === goal) continue;
                     delete state.fixed[id];
                     throw new Error("Le stock de « " + label(id) + " » a changé après sa correction, vérifie ce vin");
                 }
@@ -1809,6 +1838,33 @@
             }
             render();
         });
+    }
+
+    /** Nothing left to correct: checks the wines touched by an inventory once more, then closes this one. */
+    async function finish() {
+        notice("Vérification de la cave…");
+        const moved = await resync();
+        if (moved.length) { render(); return notice("PLOC a encore changé : " + moved.join(", ") + ". Suis le bouton du bas."); }
+        const wrong = [], ids = demo ? [] : [...new Set((await sdk.cellar.order.getAll()).toArray().filter(o => o.comments === COMMENT).map(o => o.wineId))];
+        for (const id of ids) { const net = wines.has(id) ? await netOf(id) : null; if (net !== null && Math.max(0, net) !== wines.get(id).bottles) wrong.push({ id, net }); }
+        if (wrong.length) {
+            const list = wrong.map(w => label(w.id) + " : " + wines.get(w.id).bottles + " en stock, " + Math.max(0, w.net) + " d'après l'historique").join("\n");
+            if (!await ask("Corriger l'historique ?\n\n" + list + "\n\nUn mouvement est ajouté pour garder le stock contrôlé pendant cet inventaire.", "Corriger")) return notice("Inventaire non terminé : l'historique de " + plural(wrong.length, "vin", "vins") + " ne correspond pas au stock.");
+            await locked(async () => {
+                if (!await io.backup()) throw new Error("la sauvegarde a échoué, rien n'a été modifié");
+                for (const { id, net } of wrong) {
+                    const goal = wines.get(id).bottles, step = goal - net;
+                    await io.lock();
+                    await io.move(id, REASONS[0][0], Math.max(0, step), Math.max(0, -step));
+                    if (await settledStock(id, goal) !== goal) { await setBottles(id, goal); await pause(300); }
+                    if (await io.stock(id) !== goal) throw new Error("le stock de « " + label(id) + " » n'est pas celui attendu, vérifie ce vin");
+                }
+            });
+        }
+        state.done = true;
+        await saveMeta();
+        render();
+        notice("Inventaire terminé : PLOC correspond à ta cave.");
     }
 
     /** Does every kind of write on one bottle, and undoes it. */
@@ -1860,8 +1916,10 @@
             if (!demo) $("steps").append(el("li", "muted", "Détail technique : mode " + (card.inventoryMode ?? "absent") + ", stock " + stock + ", historique +" + sum("purchases") + " −" + sum("consumptions") + " (" + history.length + ")"));
         });
         tested = good;
+        $("report").hidden = good;                          // a good result fits in the notice: straight to the correction
+        if (good && state) { hunted = null; tab(true); }
         await queue(() => store.set("test", good ? TESTED : false));
-        notice(good ? (demo ? "Démo : dans PLOC, le test se fait sur une vraie bouteille." : "Test réussi : PLOC enregistre bien les corrections.") : "Le test a échoué. Ne lance pas la correction, et envoie une capture du résultat.");
+        notice(good ? (demo ? "Démo : dans PLOC, le test se fait sur une vraie bouteille." : "Test réussi : PLOC enregistre bien les corrections. Il n'est plus à refaire.") : "Le test a échoué. Ne lance pas la correction, et envoie une capture du résultat.");
         await loadCellar();
         render();
         scrollTo(0, 0);
@@ -1974,6 +2032,7 @@
         await sdk.ui.openRack({ id: state.locs[current].id });
     }));
     $("csv").addEventListener("click", () => run(exportCsv));
+    $("reportClose").addEventListener("click", () => { $("report").hidden = true; });
     $("apply").addEventListener("click", () => dockAction());
     $("notice").addEventListener("click", () => notice(""));
     $("huntPrev").addEventListener("click", () => turnHunt(-1));
@@ -2061,7 +2120,7 @@
             const turned = state.done ? [] : await turnUpright();
             if (turned.length) notice(turned.join(" "));
             const moved = state.done ? [] : await resync();
-            if (moved.length) notice(turned.concat("").join(" ") + "La cave a changé dans PLOC depuis ta dernière visite. Contrôle à nouveau ce qui reste ouvert : " + moved.join(", ") + ".");
+            if (moved.length) notice(turned.concat("").join(" ") + "PLOC a changé depuis ta dernière visite : " + moved.join(", ") + ". " + (gapTable().todo ? "Contrôle ce qui reste ouvert." : "Tes réponses sont gardées."));
             firstOpen();
         }
         render();
