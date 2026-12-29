@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="stats">
 <meta name="description" content="Combien de bouteilles et pour quel montant, par tranche de prix, par année limite pour les boire, par cave, par appellation ou vin par vin. Tri et filtres par valeur ou nombre de bouteilles.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.6.0">
+<meta name="ploc:version" content="0.7.0">
 <meta name="ploc:category" content="dashboard">
 <meta name="ploc:permissions" content="read">
 <title>État de ma cave</title>
@@ -51,7 +51,7 @@
     .bar { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--field); overflow: hidden; margin-top: 6px; } .bar i { display: block; height: 100%; border-radius: 5px; background: var(--main); } .late .bar i { background: var(--warn); } .none .bar i { background: var(--muted); }
     .total { border-top: 2px solid var(--line); padding-top: 12px; font-weight: 700; } .wines { padding: 0 0 10px 12px; } .wines button { width: 100%; background: var(--field); text-align: left; margin-bottom: 6px; font-weight: 400; display: flex; justify-content: space-between; gap: 12px; align-items: center; } .wines .num { text-align: right; } .wines button { position: relative; overflow: hidden; padding-left: 22px; } .wines button::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 9px; background: var(--robe, var(--muted)); }
     .check { display: flex; gap: 10px; align-items: center; min-height: 44px; } .tools label > b { display: block; font-size: .92rem; margin-bottom: 4px; } .tools > * + * { margin-top: 10px; } summary { cursor: pointer; font-weight: 600; min-height: 28px; } #rackBox > * + * { margin-top: 8px; } #rackBox .row button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } #racks { max-height: 320px; overflow: auto; } #racks label { display: flex; gap: 10px; align-items: center; min-height: 44px; } #racks span:last-child { margin-left: auto; color: var(--muted); } .ranks { display: grid; grid-template-columns: 1fr 1.25fr 1.15fr; gap: 6px; margin-bottom: 14px; } .ranks span { grid-column: 1 / -1; font-size: .92rem; color: var(--muted); } .ranks button { padding: 8px 4px; font-size: .95rem; white-space: nowrap; } .ranks button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; }
-    .range { display: grid; grid-template-columns: minmax(0, 1fr) 5.6em 5.6em; gap: 6px 8px; align-items: center; } .range span { font-size: .92rem; font-weight: 600; line-height: 1.25; } .range small { font-size: .88rem; color: var(--muted); } #tWine { grid-column: 1 / -1; } .flat { padding: 0; } .flat button { margin-bottom: 8px; } .spot { color: var(--accent); font-weight: 600; font-size: .92rem; }
+    .range { display: grid; grid-template-columns: minmax(0, 1fr) 5.6em 5.6em; gap: 6px 8px; align-items: center; } .range span { font-size: .92rem; font-weight: 600; line-height: 1.25; } .range small { font-size: .88rem; color: var(--muted); } .sizes { display: flex; flex-wrap: wrap; gap: 6px; } .sizes button { padding: 8px 14px; border-radius: 22px; font-size: .95rem; } .sizes button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; } .flat { padding: 0; } .flat button { margin-bottom: 8px; } .spot { color: var(--accent); font-weight: 600; font-size: .92rem; }
 /*UI*/
     /* Une couleur par rôle : bleu nuit pour agir, vert pour oui, ambre pour non, contour pour le reste, bleu clair pour ce qui est choisi. */
     :root { --go: #0b4461; --onGo: #fff; --yes: #1c6b4f; --onYes: #fff; --no: #f2b04a; --onNo: #2b1a00; --edge: #8fb3c4; }
@@ -74,11 +74,12 @@
 <main id="work">
 <div class="top"><h1>État de ma cave</h1></div>
 <div class="facts" id="facts"></div>
-<div class="tabs"><button type="button" id="tPrice">Par prix</button><button type="button" id="tYear">À boire avant</button><button type="button" id="tRack">Par cave</button><button type="button" id="tArea">Par appellation</button><button type="button" id="tWine">Vin par vin</button></div>
+<div class="tabs"><button type="button" id="tPrice">Par prix</button><button type="button" id="tYear">À boire avant</button><button type="button" id="tRack">Par cave</button><button type="button" id="tArea">Par appellation</button><button type="button" id="tSize">Par contenance</button><button type="button" id="tWine">Vin par vin</button></div>
 <details class="card tools" id="filters"><summary id="active"></summary>
     <input type="search" id="find" placeholder="Chercher un vin" aria-label="Chercher un vin" autocomplete="off" autocorrect="off" spellcheck="false">
     <label><b>Couleur</b><select id="color"></select></label>
     <label><b>Appellation</b><select id="area"></select></label>
+    <div id="sizesBox"><b>Contenance</b> <span class="muted">(une ou plusieurs)</span><div class="sizes" id="sizes" role="group" aria-label="Contenance" style="margin-top:6px"></div></div>
     <div class="range" id="ranges"><small>Pour chaque vin</small><small>Au moins</small><small>Au plus</small></div>
     <label id="sortBox"><b>Trier les vins par</b><select id="sort"><option value="">Ordre de l'onglet</option><option value="price">Prix, du plus cher au moins cher</option><option value="worth">Montant, du plus élevé au plus faible</option><option value="count">Nombre de bouteilles</option><option value="year">Année limite</option><option value="place">Emplacement</option><option value="area">Appellation</option><option value="name">Nom</option></select></label>
     <div id="rackBox"><b>Caves et casiers</b><div class="row"><button type="button" id="allRacks">Tout</button><button type="button" id="noRacks">Rien</button></div><input type="search" id="findRack" placeholder="Chercher une cave" aria-label="Chercher une cave" autocomplete="off"><div id="racks"></div></div>
@@ -199,10 +200,11 @@
     async function read() {
         if (demo) { wines = DEMO; return; }
         const all = (await sdk.cellar.wine.getAll()).toArray(), named = async kind => new Map((await list(kind)).map(m => [m.id, repair(m.name)])), paid = new Map();
+        const litres = new Map((await list("bottleFormat")).map(m => [m.id, m.volume]));
         const hues = new Map((await list("color")).map(m => [m.id, m.hex])), [colors, places, sizes] = [await named("color"), await named("appellation"), await named("bottleFormat")];
         // Without an estimate, the last price paid is the next best thing.
         try { for (const o of (await list("order")).filter(o => o.purchases > 0 && o.unitPrice > 0 && (!o.currency || /€|eur/i.test(o.currency))).sort((a, b) => (a.date || 0) - (b.date || 0))) paid.set(o.wineId, o.unitPrice); } catch (e) { /* optional */ }
-        wines = all.filter(w => w.bottles > 0).map(w => ({ id: w.id, name: repair([w.name, fold(w.name).includes(fold(w.cuvee)) ? "" : w.cuvee?.trim()].filter(Boolean).join(", ")), vintage: w.vintage || 0, bottles: w.bottles, size: /^(bouteille)?$/.test(fold(sizes.get(w.bottleFormatId))) ? "" : sizes.get(w.bottleFormatId), hex: hues.get(w.colorId) || "", color: colors.get(w.colorId) || "Sans couleur", place: places.get(w.appellationId) || "", price: w.estimatePrice > 0 ? w.estimatePrice : paid.get(w.id) || 0, end: w.drinkPeriod?.to || w.apogee?.to || 0 }));
+        wines = all.filter(w => w.bottles > 0).map(w => ({ id: w.id, name: repair([w.name, fold(w.name).includes(fold(w.cuvee)) ? "" : w.cuvee?.trim()].filter(Boolean).join(", ")), vintage: w.vintage || 0, bottles: w.bottles, size: /^(bouteille)?$/.test(fold(sizes.get(w.bottleFormatId))) ? "" : sizes.get(w.bottleFormatId), format: sizes.get(w.bottleFormatId) || "", cl: litres.get(w.bottleFormatId) > 0 ? Math.round(litres.get(w.bottleFormatId) * 1000) / 10 : 0, hex: hues.get(w.colorId) || "", color: colors.get(w.colorId) || "Sans couleur", place: places.get(w.appellationId) || "", price: w.estimatePrice > 0 ? w.estimatePrice : paid.get(w.id) || 0, end: w.drinkPeriod?.to || w.apogee?.to || 0 }));
     }
     /** The names PLOC gives to rows and columns. In the data, row 0 is the top one and column 0 the left one. */
     function sidesOf(rack) {
@@ -242,11 +244,17 @@
     // The colour PLOC gives to the wine, else the usual one.
     const robeOf = w => /^#[0-9a-f]{6}$/i.test(w.hex || "") ? w.hex : { rouge: "#7a1f35", blanc: "#e3c766", rose: "#e59a93", effervescent: "#d9c27a", liquoreux: "#c98f2c" }[fold(w.color)] || "";
     const NONE = "Sans appellation", areaOf = w => w.place || NONE;
+    // The size as PLOC names it, with its volume when it is known. A sheet without a size says so.
+    const NOSIZE = "Non précisée", sizeOf = w => !w.format ? NOSIZE : w.format + (w.cl && !/\d/.test(w.format) ? ", " + w.cl.toLocaleString("fr-FR") + "\u00a0cl" : "");
+    const bySize = (a, b) => (sizeOf(a) === NOSIZE) - (sizeOf(b) === NOSIZE) || (a.cl || 1e9) - (b.cl || 1e9) || sizeOf(a).localeCompare(sizeOf(b), "fr");
+    const allSizes = l => [...new Set([...l].sort(bySize).map(sizeOf))];
+    const chosenSizes = new Set();                          // none chosen: all of them
     const endOf = w => w.end || (guess && w.usual) || 0;
     const sliceOf = w => {
         if (tab === "Wine") return "all";
         if (tab === "Rack") return w.rack;
         if (tab === "Area") return areaOf(w);
+        if (tab === "Size") return sizeOf(w);
         if (tab === "Price") { if (!w.price) return "none"; const i = limits.findIndex(l => w.price < l); return String(i < 0 ? limits.length : i); }
         const end = endOf(w); return !end ? "none" : end < YEAR ? "late" : end > YEAR + 5 ? "after" : String(end);
     };
@@ -255,6 +263,7 @@
             const n = new Map(); for (const w of shown()) n.set(areaOf(w), (n.get(areaOf(w)) || 0) + w.bottles);
             return [...n].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1] || a[0].localeCompare(b[0], "fr")).map(([k]) => [k, k]);
         }
+        if (tab === "Size") return allSizes(shown()).map(k => [k, k]);
         if (tab === "Wine") return [["all", "Tous les vins"]];
         if (tab === "Rack") return racks.map(r => [r, r]);
         if (tab === "Price") return [...limits.map((l, i) => [String(i), i ? euro(limits[i - 1]) + " à " + euro(l) : "Moins de " + euro(l)]), [String(limits.length), euro(limits.at(-1)) + " et plus"], ["none", "Sans prix"]];
@@ -267,7 +276,7 @@
         const words = fold($("find").value).split(" ").filter(Boolean);
         const held = w => picked ? [...w.racks].reduce((n, [r, k]) => n + (picked.has(r) ? k : 0), 0) : w.bottles;
         const fits = (v, [least, most]) => (!least || v >= least) && (!most || (v > 0 && v <= most));
-        const l = wines.filter(w => (!$("color").value || w.color === $("color").value) && (!$("area").value || areaOf(w) === $("area").value) && words.every(x => fold(full(w) + " " + w.place).includes(x))
+        const l = wines.filter(w => (!$("color").value || w.color === $("color").value) && (!$("area").value || areaOf(w) === $("area").value) && (!chosenSizes.size || chosenSizes.has(sizeOf(w))) && words.every(x => fold(full(w) + " " + w.place).includes(x))
             && fits(held(w), range.count) && fits(held(w) * w.price, range.worth) && fits(w.price, range.price));
         if (tab === "Rack") return l.flatMap(w => [...w.racks].filter(([r]) => !picked || picked.has(r)).map(([rack, bottles]) => ({ ...w, rack, bottles })));
         return picked ? l.map(w => ({ ...w, bottles: held(w) })).filter(w => w.bottles) : l;
@@ -276,7 +285,7 @@
     const SORTS = { count: (a, b) => b.bottles - a.bottles || byName(a, b), worth: (a, b) => b.price * b.bottles - a.price * a.bottles || byName(a, b), area: (a, b) => (areaOf(a) === NONE) - (areaOf(b) === NONE) || areaOf(a).localeCompare(areaOf(b), "fr") || byName(a, b), price: (a, b) => b.price - a.price || byName(a, b), year: (a, b) => (endOf(a) || 9999) - (endOf(b) || 9999) || byName(a, b), place: (a, b) => step(a) - step(b) || byName(a, b), name: byName };
     /** "Classer par" orders the lines and the wines in them. Wines without a price stay last. */
     const order = () => {
-        if (!by) return SORTS[$("sort").value || { Price: "price", Year: "year", Rack: "place", Area: "name", Wine: "name" }[tab]];
+        if (!by) return SORTS[$("sort").value || { Price: "price", Year: "year", Rack: "place", Area: "name", Size: "name", Wine: "name" }[tab]];
         return !up ? SORTS[by] : (a, b) => by === "worth" ? (!a.price - !b.price) || a.price * a.bottles - b.price * b.bottles || byName(a, b) : a.bottles - b.bottles || byName(a, b);
     };
     function rank(rows) {
@@ -306,17 +315,17 @@
     function render() {
         const l = shown(), bare = count(l.filter(w => !w.price)), fact = (v, t) => { const d = el("div"); d.append(el("b", "", v), el("span", "", t)); return d; };
         $("facts").replaceChildren(fact(String(count(l)), "bouteilles en stock"), fact(amount(l), bare ? "sans compter " + plural(bare, "bouteille sans prix", "bouteilles sans prix") : "valeur du stock"));
-        const on = [$("find").value.trim() && "« " + $("find").value.trim() + " »", $("color").value, $("area").value, picked && (!picked.size ? "aucune cave cochée" : picked.size === 1 ? [...picked][0] : plural(picked.size, "cave", "caves")), ...RANGES.map(rangeText)].filter(Boolean);
+        const on = [$("find").value.trim() && "« " + $("find").value.trim() + " »", $("color").value, $("area").value, ...allSizes(wines).filter(x => chosenSizes.has(x)).map(x => x === NOSIZE ? "contenance non précisée" : x.split(",")[0]), picked && (!picked.size ? "aucune cave cochée" : picked.size === 1 ? [...picked][0] : plural(picked.size, "cave", "caves")), ...RANGES.map(rangeText)].filter(Boolean);
         $("clear").hidden = !on.length; $("sortBox").hidden = !!by;
         for (const [id, key, name] of [["byUsual", "", "Défaut"], ["byCount", "count", "Bouteilles"], ["byWorth", "worth", "Montant"]]) { $(id).setAttribute("aria-pressed", String(by === key)); $(id).textContent = name + (key && by === key ? up ? " ▲" : " ▼" : ""); }
-        $("active").textContent = on.length ? "Filtres : " + on.join(", ") : "Filtrer et trier" + (racks.length > 1 ? " : valeur, bouteilles, caves…" : "");
+        $("active").textContent = on.length ? "Filtres : " + on.join(", ") : "Filtrer et trier" + (racks.length > 1 ? " : valeur, contenance, caves…" : "");
         $("tRack").hidden = racks.length < 2;
-        for (const t of ["Price", "Year", "Rack", "Area", "Wine"]) $("t" + t).setAttribute("aria-pressed", String(t === tab));
-        $("what").textContent = tab === "Price" ? "Prix d'une bouteille" : tab === "Wine" ? plural(l.length, "vin", "vins") : tab === "Rack" ? "Cave ou casier" : tab === "Area" ? "Appellation" : "À boire"; $("limitsBox").hidden = tab !== "Price"; $("guessBox").hidden = tab !== "Year";
+        for (const t of ["Price", "Year", "Rack", "Area", "Size", "Wine"]) $("t" + t).setAttribute("aria-pressed", String(t === tab));
+        $("what").textContent = tab === "Price" ? "Prix d'une bouteille" : tab === "Wine" ? plural(l.length, "vin", "vins") : tab === "Rack" ? "Cave ou casier" : tab === "Area" ? "Appellation" : tab === "Size" ? "Contenance" : "À boire"; $("limitsBox").hidden = tab !== "Price"; $("guessBox").hidden = tab !== "Year";
         const rows = rank(slices().map(([key, name]) => ({ key, name, list: l.filter(w => sliceOf(w) === key) }))), size = by === "worth" ? worth : count, most = Math.max(1, ...rows.map(r => size(r.list)));
         if (tab === "Wine") { const all = el("div", "wines flat"); all.append(...l.slice().sort(order()).map(wineRow)); $("slices").replaceChildren(all); }
         else $("slices").replaceChildren(...rows.filter(r => r.list.length || (tab === "Price" && r.key !== "none")).map(r => {
-            const box = el("div", "slice " + (r.key === "none" || r.key === LOOSE || r.key === NONE ? "none" : r.key === "late" ? "late" : "")), b = button("", () => { open = open === r.key ? "" : r.key; render(); }, "grid"), bar = el("span", "bar"), fill = el("i");
+            const box = el("div", "slice " + (r.key === "none" || r.key === LOOSE || r.key === NONE || r.key === NOSIZE ? "none" : r.key === "late" ? "late" : "")), b = button("", () => { open = open === r.key ? "" : r.key; render(); }, "grid"), bar = el("span", "bar"), fill = el("i");
             fill.style.width = size(r.list) / most * 100 + "%"; bar.append(fill); b.setAttribute("aria-expanded", String(open === r.key)); b.disabled = !r.list.length;
             b.append(el("b", "", r.name), el("span", "", String(count(r.list))), el("span", "", amount(r.list)), bar); box.append(b);
             if (open === r.key) {
@@ -332,6 +341,7 @@
     }
     $("tPrice").onclick = () => { tab = "Price"; open = ""; render(); }; $("tYear").onclick = () => { tab = "Year"; open = ""; render(); };
     $("tArea").onclick = () => { tab = "Area"; open = ""; render(); }; $("area").onchange = () => { open = ""; render(); };
+    $("tSize").onclick = () => { tab = "Size"; open = ""; render(); };
     $("tWine").onclick = () => { tab = "Wine"; open = ""; render(); };
     for (const [id, key] of [["byUsual", ""], ["byCount", "count"], ["byWorth", "worth"]]) $(id).onclick = () => { up = key && by === key ? !up : false; by = key; render(); };
     for (const [key, name] of RANGES) {
@@ -342,9 +352,18 @@
         });
         $("ranges").append(el("span", "", name), ...inputs);
     }
+    function drawSizes() {
+        const known = allSizes(wines);
+        $("sizesBox").hidden = known.length < 2;
+        $("sizes").replaceChildren(...known.map(x => {
+            const b = button(x + " (" + count(wines.filter(w => sizeOf(w) === x)) + ")", () => { if (!chosenSizes.delete(x)) chosenSizes.add(x); open = ""; drawSizes(); render(); });
+            b.setAttribute("aria-pressed", String(chosenSizes.has(x))); return b;
+        }));
+    }
     $("clear").onclick = () => {
         $("find").value = ""; $("color").value = ""; $("area").value = ""; $("findRack").value = "";
         for (const key in range) range[key] = [0, 0];
+        chosenSizes.clear(); drawSizes();
         for (const n of $("ranges").querySelectorAll("input")) n.value = "";
         choose(null);
     };
@@ -367,7 +386,7 @@
         const file = await sdk.files.writeText("etat-de-ma-cave.csv", csv); if (!file) throw new Error("PLOC n'a pas pu créer le fichier");
         await sdk.ui.shareFiles(file.path);
     });
-    const DEMO = [["Domaine des Cigales", 2015, 6, "Rouge", "Bandol", 24, 2027], ["Clos Fictif", 2023, 4, "Blanc", "Cassis", 18, 2028], ["Mas Imaginaire", 2019, 12, "Rouge", "Gigondas", 21, 0], ["Rosé Inventé", 2024, 5, "Rosé", "Provence", 9, 0], ["Champagne Exemple", 0, 2, "Effervescent", "Champagne", 38, 0], ["Château Fictif", 2012, 3, "Rouge", "Margaux", 120, 2025], ["Petit Vin", 2022, 7, "Rouge", "Ventoux", 0, 2027]].map(([name, vintage, bottles, color, place, price, end], i) => ({ id: "w" + i, name, vintage, bottles, color, place, price, end }));
+    const DEMO = [["Domaine des Cigales", 2015, 6, "Rouge", "Bandol", 24, 2027], ["Clos Fictif", 2023, 4, "Blanc", "Cassis", 18, 2028], ["Mas Imaginaire", 2019, 12, "Rouge", "Gigondas", 21, 0], ["Rosé Inventé", 2024, 5, "Rosé", "Provence", 9, 0], ["Champagne Exemple", 0, 2, "Effervescent", "Champagne", 38, 0], ["Château Fictif", 2012, 3, "Rouge", "Margaux", 120, 2025], ["Petit Vin", 2022, 7, "Rouge", "Ventoux", 0, 2027]].map(([name, vintage, bottles, color, place, price, end], i) => ({ format: i === 2 ? "Magnum" : "Bouteille", cl: i === 2 ? 150 : 75, id: "w" + i, name, vintage, bottles, color, place, price, end }));
     const DEMO_RACKS = ["Cave du bas", "Armoire", "Garage"].map((name, r) => ({ name, rows: 4, columns: 6, gridLabel: 2, rackItems: DEMO.flatMap((w, i) => i % 3 === r ? Array.from({ length: Math.min(5, w.bottles) }, (_, k) => ({ row: Math.floor(i / 3), column: k, wine: { id: w.id } })) : []) }));
     async function init() {
         await read(); mark();
@@ -378,7 +397,7 @@
         $("color").append(new Option("Toutes", ""), ...[...new Set(wines.map(w => w.color))].sort().map(c => new Option(c, c)));
         const areas = new Map(); for (const w of wines) areas.set(areaOf(w), (areas.get(areaOf(w)) || 0) + w.bottles);
         $("area").append(new Option("Toutes", ""), ...[...areas].sort((a, b) => a[0].localeCompare(b[0], "fr")).map(([k, n]) => new Option(k + " (" + n + ")", k)));
-        drawRacks(); render();
+        drawRacks(); drawSizes(); render();
         if (demo) say("Démo avec des vins inventés. Ouvre cette page dans PLOC pour voir ta cave.");
     }
     /** Looks for a newer page at the address already open, so that nobody has to install it again. */

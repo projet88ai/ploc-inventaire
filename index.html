@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="checklist">
 <meta name="description" content="Contrôle chaque emplacement : bonne bouteille, oui ou non. Table des écarts, bouteilles déplacées, puis correction des casiers et du stock après confirmation.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.16.2">
+<meta name="ploc:version" content="0.17.0">
 <meta name="ploc:category" content="cellar">
 <meta name="ploc:permissions" content="write">
 <title>Inventaire de cave</title>
@@ -134,6 +134,8 @@
     .cell.ok { background: var(--robe, var(--ok)); color: var(--robeText, #fff); }
     .cell.empty.ok { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
     .cell.bad, .cell.empty.bad { background: var(--card); color: var(--bad); box-shadow: inset 0 0 0 3px var(--bad); }
+    .cell.away { opacity: .3; }
+    .sizes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; } .sizes button { padding: 8px 14px; border-radius: 22px; font-size: .95rem; } .sizes button[aria-pressed="true"] { background: var(--main); color: var(--on); font-weight: 700; }
     .cell.now { outline: 4px solid var(--accent); outline-offset: 1px; }
     @media (prefers-color-scheme: dark) { .cell.ok:not(.empty) { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); } .cell i { opacity: .6; } }
     .axis { font-size: .85rem; font-weight: 600; color: var(--accent); display: grid; place-items: center; }
@@ -195,6 +197,7 @@
     <section id="start" class="card" hidden>
         <p>À chaque emplacement, dis si la bouteille prévue est bien là. Si ce n'est pas le cas, elle passe dans la table des écarts et tu indiques celle que tu trouves.</p>
         <p class="muted">Tes casiers et ton stock ne changent dans PLOC qu'après ta validation finale.</p>
+        <div id="sizesBox"><b>Quelles contenances ?</b><div class="sizes" id="sizes" role="group" aria-label="Contenances à inventorier"></div></div>
         <fieldset id="which"><legend>Que veux-tu inventorier ?</legend><div class="row"><button type="button" id="whichAll">Tout</button><button type="button" id="whichNone">Rien</button></div><input type="search" id="whichFind" placeholder="Chercher un casier" aria-label="Chercher un casier" autocomplete="off" autocorrect="off" spellcheck="false"><p class="muted" id="whichCount" role="status"></p><div id="whichList"></div></fieldset>
         <div class="row"><button type="button" class="main" id="go">Commencer l'inventaire</button></div>
         <div class="row" style="margin-top:8px"><button type="button" class="test">Tester sur une bouteille</button><button type="button" class="backup">Sauvegarder ma cave</button></div>
@@ -292,7 +295,7 @@
     const KEY = "inventaire-cave.v2.";
     const LOOSE = "hors-casier";
     // Slot status
-    const TODO = 0, OK = 1, UNKNOWN = 2, OTHER = 3;         // OTHER: something else is there (found = wine id, or null when empty)
+    const ASIDE = -1, TODO = 0, OK = 1, UNKNOWN = 2, OTHER = 3;         // ASIDE: not in this inventory (another bottle size). OTHER: something else is there (found = wine id, or null when empty)
     // Why a bottle is missing: values of Order.OCCASION
     const REASONS = [[128, "Introuvable"], [1, "Bue"], [4, "Offerte"], [16, "Cassée ou perdue"]];
     // When some racks are left aside, a missing bottle may be in one of them: it leaves its slot but stays in stock.
@@ -500,7 +503,7 @@
         return writes;
     }
     const saveLoc = loc => queue(() => store.set("loc." + loc.id, loc));
-    const saveMeta = () => queue(() => store.set("session", { startedAt: state.startedAt, done: state.done, snap: state.snap, fixed: state.fixed, owed: state.owed, locs: state.locs.map(l => l.id), base: state.base, bag: state.bag }));
+    const saveMeta = () => queue(() => store.set("session", { startedAt: state.startedAt, done: state.done, snap: state.snap, fixed: state.fixed, owed: state.owed, locs: state.locs.map(l => l.id), base: state.base, bag: state.bag, only }));
     async function restore() {
         const meta = await store.get("session");
         if (!meta) return;
@@ -509,9 +512,11 @@
             const loc = await store.get("loc." + id);
             if (!loc) return notice("L'inventaire précédent est incomplet, il faut en commencer un nouveau.");
             loc.name = repair(loc.name);
+            for (const s of Object.values(loc.slots)) { s.want ??= null; s.found ??= null; }     // the storage may drop empty values
             locs.push(loc);
         }
         state = Object.assign({ owed: {} }, meta, { locs });
+        only = Array.isArray(meta.only) && meta.only.length ? meta.only : null;
         state.bag ||= [];
         state.base ||= Object.keys(state.owed).length ? { ...state.snap } : wanted(locs);
     }
@@ -630,7 +635,10 @@
         return node;
     }
 
-    const freshSlot = want => ({ want, status: TODO, found: null, why: REASONS[0][0] });
+    let only = null;            // bottle sizes to check, in centiliters (0: not given). null: all of them
+    const sizeOf = id => wines.get(id)?.cl || 0, inScope = want => !only || Boolean(want) && only.includes(sizeOf(want));
+    const sizeName = cl => { if (!cl) return "Non précisée"; const f = [...wines.values()].find(w => w.cl === cl && w.format)?.format; return f && !/\d/.test(f) ? f + ", " + size(cl).replace(" ", "\u00a0") : size(cl); };
+    const freshSlot = want => ({ want, status: inScope(want) ? TODO : ASIDE, found: null, why: REASONS[0][0] });
 
     /** How many bottles of each wine the slots expect. */
     function wanted(locs) {
@@ -638,7 +646,7 @@
         for (const loc of locs) for (const s of Object.values(loc.slots)) if (s.want) n[s.want] = (n[s.want] || 0) + 1;
         return n;
     }
-    const active = () => state.locs.filter(l => !l.off), partial = () => state.locs.some(l => l.off && Object.keys(l.slots).length);
+    const active = () => state.locs.filter(l => !l.off), partial = () => Boolean(only) || state.locs.some(l => l.off && Object.keys(l.slots).length);
     const isOpen = loc => !loc.off && Object.values(loc.slots).some(s => s.status === TODO);
     /** Why a bottle is missing. An older inventory stored "Introuvable" by default: only a real choice takes a bottle out. */
     const whyOf = s => partial() ? (s.chosen ? s.why : KEEP) : s.why === KEEP ? REASONS[0][0] : s.why;
@@ -669,7 +677,7 @@
     // ---- Reading the answers ----------------------------------------------------------------------------------------
 
     /** What is really in a slot: a wine id, or null. Only meaningful when it is checked and identified. */
-    const actual = s => s.status === OK ? s.want : s.status === OTHER ? s.found : null;
+    const actual = s => s.status === OK || s.status === ASIDE ? s.want : s.status === OTHER ? s.found : null;
 
     /** Slot keys in the order of the screen: from the top left. */
     function keysOf(loc) {
@@ -679,13 +687,21 @@
         return keys;
     }
 
+    /** A bottle found here was expected in a slot of another size: that slot must be checked too, or the wine would count twice. */
+    function wake() {
+        if (!only) return;
+        const slots = active().flatMap(l => Object.values(l.slots)), found = new Set(slots.filter(s => s.status === OTHER && s.found && !s.added).map(s => s.found));
+        for (const s of slots) if (s.status === ASIDE && found.has(s.want)) s.status = TODO;
+    }
     /** The gap table: moved bottles are paired by wine, what remains is missing or extra. */
     function gapTable() {
         // bag: bottles in stock but in no slot, taken out of a rack by a correction. freed: slots to empty in racks left aside.
         const out = { moved: [], missing: [], extra: [], unknown: [], alone: [], freed: [], todo: 0, checked: 0, right: 0, counted: {} };
         const lost = [], found = [], aside = [], count = (id, n) => { out.counted[id] = (out.counted[id] || 0) + n; };
+        wake();
         for (const loc of state.locs) for (const key of keysOf(loc)) {
             const s = loc.slots[key], at = { loc, key, slot: s };
+            if (!loc.off && s.status === ASIDE) { if (s.want) count(s.want, 1); continue; }
             if (loc.off) { if (s.want) { count(s.want, 1); aside.push(at); } continue; }
             if (s.status === TODO) { out.todo++; continue; }
             if (s.want || s.status !== OK) out.checked++;
@@ -752,8 +768,23 @@
         say(plural(n, "bouteille", "bouteilles") + " dans PLOC, " + plural(racks.length, "casier", "casiers"));
     }
 
+    let retitle = () => {};
     /** Before starting: the racks to check. All by default. */
     function renderChoice() {
+        const known = [...new Set([...wines.values()].filter(w => w.bottles > 0).map(w => w.cl || 0))].sort((a, b) => !a - !b || a - b), total = cl => [...wines.values()].filter(w => (w.cl || 0) === cl).reduce((n, w) => n + w.bottles, 0);
+        if (only) { only = only.filter(cl => known.includes(cl)); if (!only.length) only = null; }
+        $("sizesBox").hidden = known.length < 2;
+        $("sizes").replaceChildren(...[null, ...known].map(cl => {
+            const b = button(cl === null ? "Toutes" : sizeName(cl) + " (" + total(cl) + ")", () => {
+                const next = cl === null ? [] : only?.includes(cl) ? only.filter(x => x !== cl) : [...(only || []), cl];
+                only = next.length ? next : null;
+                const kept = new Map([...$("whichList").querySelectorAll("input")].map(i => [i.value, [i.checked, i.dataset.mine]]));
+                renderChoice();
+                for (const i of $("whichList").querySelectorAll("input")) if (kept.has(i.value)) { [i.checked] = kept.get(i.value); if (kept.get(i.value)[1]) i.dataset.mine = "1"; }
+                retitle();
+            });
+            b.setAttribute("aria-pressed", String(cl === null ? !only : Boolean(only?.includes(cl)))); return b;
+        }));
         const locs = readSession().locs.filter(l => Object.keys(l.slots).length), box = $("whichList");
         const inputs = () => [...box.querySelectorAll("input")], title = () => {
             const n = inputs().filter(i => i.checked).length;
@@ -761,7 +792,7 @@
             $("whichCount").textContent = n ? n + " sur " + inputs().length + (n > 1 ? " choisis" : " choisi") : "Coche les casiers à inventorier.";
         };
         box.replaceChildren(...locs.map(l => {
-            const line = el("label", "locRow"), pick = el("input"), n = Object.values(l.slots).filter(s => s.want).length;
+            const line = el("label", "locRow"), pick = el("input"), n = Object.values(l.slots).filter(s => s.want && s.status === TODO).length;
             pick.type = "checkbox"; pick.value = l.id; pick.checked = true;
             pick.addEventListener("change", () => {
                 pick.dataset.mine = "1";
@@ -774,6 +805,7 @@
             return line;
         }));
         $("which").hidden = locs.length < 2;
+        retitle = title;
         const all = on => { for (const i of inputs()) { i.checked = on; delete i.dataset.mine; } title(); };
         $("whichAll").onclick = () => all(true);
         $("whichNone").onclick = () => all(false);
@@ -793,6 +825,7 @@
     function answer(loc, key, status, found = null) {
         const s = loc.slots[key];
         s.status = status; s.found = found; delete s.gone; delete s.added;
+        wake();
         saveLoc(loc);
         wine.splash(.2 + Math.random() * .6, status === OK ? 8 : 4);
         if (trail[trail.length - 1] !== key) trail.push(key);
@@ -803,7 +836,7 @@
         if (!now || !loc.slots[now]) { now = null; next(); }
         let left = 0, total = 0;
         $("locs").replaceChildren(...state.locs.map((l, i) => {
-            const all = Object.values(l.slots), n = all.filter(s => s.status !== TODO).length, gaps = all.filter(s => s.status > OK).length;
+            const all = Object.values(l.slots).filter(s => s.status !== ASIDE), n = all.filter(s => s.status !== TODO).length, gaps = all.filter(s => s.status > OK).length;
             if (!l.off) { left += all.length - n; total += all.length; }
             const line = el("div", "locRow" + (l.off ? " off" : "")), pick = el("input");
             pick.type = "checkbox"; pick.checked = !l.off; pick.disabled = state.done;
@@ -811,14 +844,14 @@
             pick.addEventListener("change", () => choose([l], pick.checked) || (pick.checked = true));
             const b = button("", () => { $("locDlg").close(); if (l.off && !state.done) choose([l], true); goTo(i); }), bar = el("i");
             bar.style.setProperty("--done", (all.length ? 100 * n / all.length : 100) + "%");
-            b.append(el("b", "", l.name), el("span", "", (l.off ? "Laissée de côté" : n < all.length ? n + " sur " + all.length : all.length ? "Terminée" : "Vide") + (gaps && !l.off ? ", " + plural(gaps, "écart", "écarts") : "")), bar);
+            b.append(el("b", "", l.name), el("span", "", (l.off ? "Laissée de côté" : n < all.length ? n + " sur " + all.length : all.length ? "Terminée" : only ? "Rien de cette contenance" : "Vide") + (gaps && !l.off ? ", " + plural(gaps, "écart", "écarts") : "")), bar);
             if (i === current) { b.setAttribute("aria-current", "true"); $("locName").textContent = l.name; $("locCount").textContent = n + "/" + all.length; }
             line.append(b, pick);
             return line;
         }));
         for (const id of ["locPrev", "locNext"]) $(id).disabled = active().length < 2;
         progress(total - left, total);
-        say((left ? plural(left, "emplacement à contrôler", "emplacements à contrôler") : "Tout est contrôlé"));
+        say((only ? only.map(sizeName).join(" ; ") + " : " : "") + (left ? plural(left, "emplacement à contrôler", "emplacements à contrôler") : "Tout est contrôlé"));
         renderQuestion(loc);
         renderPlan(loc);
     }
@@ -838,10 +871,10 @@
         }
         $("grid").replaceChildren(...names, ...keys.map((key, i) => {
             const s = loc.slots[key];
-            const mark = s.status === TODO ? "" : s.status === OK ? "✓" : s.status === UNKNOWN ? "?" : "!";
-            const cls = "cell" + (s.want ? "" : " empty") + (s.status === OK ? " ok" : s.status === TODO ? "" : " bad") + (key === now ? " now" : "");
+            const mark = s.status === TODO || s.status === ASIDE ? "" : s.status === OK ? "✓" : s.status === UNKNOWN ? "?" : "!";
+            const cls = "cell" + (s.want ? "" : " empty") + (s.status === OK ? " ok" : s.status === TODO ? "" : s.status === ASIDE ? " away" : " bad") + (key === now ? " now" : "");
             const b = button(mark, () => { if (!state.done) { now = key; renderCheck(); $("question").scrollIntoView({ block: "nearest" }); } }, cls);
-            const said = s.status === TODO ? "à contrôler" : s.status === OK ? "conforme" : s.status === UNKNOWN ? "à identifier" : s.found ? "trouvé " + label(s.found) : "vide";
+            const said = s.status === TODO ? "à contrôler" : s.status === ASIDE ? "hors de cet inventaire" : s.status === OK ? "conforme" : s.status === UNKNOWN ? "à identifier" : s.found ? "trouvé " + label(s.found) : "vide";
             b.setAttribute("aria-label", spot(loc, key) + ", prévu " + (s.want ? label(s.want) : "vide") + ", " + said);
             if (!isLoose(loc)) {
                 const [row, column] = key.split("|").map(Number);   // keeps the holes of the rack
@@ -1085,8 +1118,9 @@
             const seen = gapTable().alone.find(x => x.slot.found === s.want);
             if (seen) box.append(el("p", "seen", "Une bouteille de ce vin a déjà été trouvée ailleurs : " + spot(seen.loc, seen.key) + ". Vérifie bien ici."));
         }
-        if (s.status !== TODO && s.want) box.append(el("p", "muted", "Ta réponse : " + (s.status === OK ? "conforme." : s.status === UNKNOWN ? "autre bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "absente.")));
-        if (s.status !== TODO && !s.want && !isLoose(loc)) box.append(el("p", "muted", "Ta réponse : " + (s.status === UNKNOWN ? "une bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "vide.")));
+        if (s.status === ASIDE) box.append(el("p", "muted", "Hors de cet inventaire, limité à : " + only.map(sizeName).join(" ; ") + ". Réponds seulement si tu veux aussi contrôler cet emplacement."));
+        if (s.status > TODO && s.want) box.append(el("p", "muted", "Ta réponse : " + (s.status === OK ? "conforme." : s.status === UNKNOWN ? "autre bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "absente.")));
+        if (s.status > TODO && !s.want && !isLoose(loc)) box.append(el("p", "muted", "Ta réponse : " + (s.status === UNKNOWN ? "une bouteille, à identifier." : s.found ? "trouvé " + label(s.found) + "." : "vide.")));
 
         const answers = el("div", "row answer");
         if (s.want) {
@@ -1145,11 +1179,11 @@
         const lost = new Map(), waiting = new Map();
         const note = (map, id, at) => map.set(id, [...(map.get(id) || []), at]);
         for (const m of gapTable().missing) if (m.slot !== slot) note(lost, m.slot.want, m);
-        for (const l of state.locs) for (const k of keysOf(l)) { const s = l.slots[k]; if (s.want && (s.status === TODO || l.off) && s !== slot) note(waiting, s.want, { loc: l, key: k }); }
+        for (const l of state.locs) for (const k of keysOf(l)) { const s = l.slots[k]; if (s.want && (s.status <= TODO || l.off) && s !== slot) note(waiting, s.want, { loc: l, key: k }); }
         const where = list => spot(list[0].loc, list[0].key) + (list.length > 1 ? " (et " + (list.length - 1) + " autre" + (list.length > 2 ? "s" : "") + ")" : "");
         const racksOf = list => [...new Set([...list].sort((a, b) => (a.loc === loc) - (b.loc === loc)).map(at => at.loc === loc ? "ce casier" : "« " + at.loc.name + " »"))].slice(0, 3).join(", ");
         const rank = id => fresh.has(id) && !(id in state.snap) ? -1 : lost.has(id) ? 0 : waiting.has(id) ? (waiting.get(id).some(at => at.loc !== loc) ? 1 : 2) : wines.get(id).bottles > 0 ? 3 : 4;
-        const say = id => rank(id) < 0 ? "Fiche ajoutée à l'instant" : lost.has(id) ? "À retrouver : " + where(lost.get(id)) : waiting.has(id) ? "Prévue dans " + racksOf(waiting.get(id)) + ", " + (waiting.get(id).every(at => at.loc.off) ? "laissée de côté" : "pas encore contrôlée")
+        const say = id => rank(id) < 0 ? "Fiche ajoutée à l'instant" : lost.has(id) ? "À retrouver : " + where(lost.get(id)) : waiting.has(id) ? "Prévue dans " + racksOf(waiting.get(id)) + ", " + (waiting.get(id).every(at => at.loc.off || at.loc.slots[at.key].status === ASIDE) ? "laissée de côté" : "pas encore contrôlée")
             : wines.get(id).bottles > 0 ? wines.get(id).bottles + " en stock" : drunk.get(id) ? "Plus en stock, dernière sortie le " + new Date(drunk.get(id)).toLocaleDateString("fr-FR") : "Pas en stock dans PLOC";
 
         const input = el("input"), chips = el("div", "row locs"), head = el("p", "muted"), hits = el("ul", "picks"), title = el("label", "", "Chercher dans tes vins PLOC");
@@ -1504,9 +1538,9 @@
             const s = loc.slots[key], at = key.split("|").map(Number), axis = isLoose(loc) ? null : axes(loc.id);
             const [row, column] = isLoose(loc) ? ["", ""] : axis ? [axis.row(at[0]), axis.column(at[1])] : at.map(n => n + 1);
             const lost = t.missing.some(m => m.slot === s);
-            const status = loc.off ? "Laissée de côté" : s.status === TODO ? "À contrôler" : s.status === OK ? "Conforme" : s.status === UNKNOWN ? "À identifier"
+            const status = loc.off || s.status === ASIDE ? "Laissée de côté" : s.status === TODO ? "À contrôler" : s.status === OK ? "Conforme" : s.status === UNKNOWN ? "À identifier"
                 : [!s.want ? "" : kind.get(s) || "À retrouver", !s.found ? "" : t.extra.some(x => x.slot === s) ? "Trouvée en trop" : "Trouvée ici, prévue ailleurs"].filter(Boolean).join(" ; ");
-            rows.push([loc.name, row, column, s.want ? label(s.want) : "", !loc.off && actual(s) ? label(actual(s)) : "", status, lost ? [LATER, ...REASONS].find(r => r[0] === whyOf(s))[1] : ""]);
+            rows.push([loc.name, row, column, s.want ? label(s.want) : "", !loc.off && s.status !== ASIDE && actual(s) ? label(actual(s)) : "", status, lost ? [LATER, ...REASONS].find(r => r[0] === whyOf(s))[1] : ""]);
         }
         const text = "\ufeff" + rows.map(r => r.map(c => typeof c === "number" ? c : cell(c)).join(";")).join("\r\n");
         const name = "inventaire-cave-" + new Date().toISOString().slice(0, 10) + ".csv";
@@ -1779,7 +1813,7 @@
         const gap = id => (t.counted[id] || 0) - (state.snap[id] || 0);
         const lost = t.missing.length - t.kept.length;
         const plus = work.wines.reduce((n, id) => n + Math.max(0, gap(id)), 0), minus = work.wines.reduce((n, id) => n + Math.max(0, -gap(id)), 0);
-        if (!await ask("Corriger PLOC ?\n\n" + (partial() ? "Caves traitées : " + active().filter(l => Object.keys(l.slots).length).map(l => l.name).join(", ") + "\n\n" : "") + plural(cells, "emplacement mis à jour", "emplacements mis à jour") + "\n"
+        if (!await ask("Corriger PLOC ?\n\n" + (only ? "Contenances contrôlées : " + only.map(sizeName).join(" ; ") + "\n" : "") + (partial() ? "Caves traitées : " + active().filter(l => Object.keys(l.slots).length).map(l => l.name).join(", ") + "\n\n" : "") + plural(cells, "emplacement mis à jour", "emplacements mis à jour") + "\n"
             + (t.freed.length ? plural(t.freed.length, "emplacement libéré dans une cave laissée de côté", "emplacements libérés dans des caves laissées de côté") + "\n" : "")
             + (t.kept.length ? plural(t.kept.length, "bouteille gardée en stock, hors casier", "bouteilles gardées en stock, hors casier") + "\n" : "")
             + plural(minus, "bouteille sortie du stock", "bouteilles sorties du stock") + "\n" + plural(plus, "bouteille ajoutée au stock", "bouteilles ajoutées au stock")
@@ -1972,7 +2006,7 @@
         await writes;
         for (const loc of state.locs) await store.remove("loc." + loc.id);
         await store.remove("session");
-        state = null; notice("");
+        state = null; only = null; notice("");
         $("paneCheck").hidden = false; $("paneGaps").hidden = true;
         $("tabCheck").setAttribute("aria-pressed", "true"); $("tabGaps").setAttribute("aria-pressed", "false");
         await loadCellar();
@@ -2010,8 +2044,9 @@
         state = readSession();
         for (const loc of state.locs) loc.off = left.has(loc.id);
         if (!active().some(l => Object.keys(l.slots).length)) { state = null; return notice("Coche au moins une cave."); }
+        if (!state.locs.some(isOpen)) { state = null; return notice("Aucune bouteille de cette contenance dans les caves cochées."); }
         notice("");
-        goTo(state.locs.findIndex(l => !l.off));
+        goTo(state.locs.findIndex(isOpen));
         render();
         for (const loc of state.locs) await saveLoc(loc);
         await saveMeta();
