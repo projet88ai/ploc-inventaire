@@ -7,7 +7,7 @@
 <meta name="ploc:icon" content="stats">
 <meta name="description" content="Combien de bouteilles et pour quel montant, par tranche de prix, par année limite pour les boire, par cave, par appellation ou vin par vin. Tri et filtres par valeur ou nombre de bouteilles.">
 <meta name="author" content="projet88ai">
-<meta name="ploc:version" content="0.7.0">
+<meta name="ploc:version" content="0.7.1">
 <meta name="ploc:category" content="dashboard">
 <meta name="ploc:permissions" content="read">
 <title>État de ma cave</title>
@@ -17,7 +17,7 @@
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     html { background: var(--bg); }
-    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, system-ui, Arial, sans-serif; margin: 0 auto; max-width: 640px; padding: 20px 16px calc(32px + var(--inset, env(safe-area-inset-bottom))); background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
     h1 { margin: 0; font-size: 1.75rem; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; }
     h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.2; margin: 0 0 10px; }
     p { margin: 0 0 12px; }
@@ -61,11 +61,11 @@
     .row > button:not(.main, .yes, .no, [aria-pressed]), button.back { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--edge); }
     button.back { font-weight: 700; color: var(--accent); }
     button.danger, .row > button.danger { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); background: transparent; }
-    #jump { position: fixed; left: 0; right: 0; bottom: var(--dock, 0px); z-index: 4; padding: 6px 12px calc(6px + var(--safe, env(safe-area-inset-bottom))); background: var(--bg); border-top: 1px solid var(--line); }
+    #jump { position: fixed; left: 0; right: 0; bottom: var(--dock, 0px); z-index: 4; padding: 6px 12px calc(6px + var(--safe, var(--inset, env(safe-area-inset-bottom)))); background: var(--bg); border-top: 1px solid var(--line); }
     #jump > div { max-width: 608px; margin: 0 auto; display: grid; grid-template-columns: 1fr 52px 64px 52px 1fr; gap: 6px; align-items: center; }
     #jump button { min-height: 44px; padding: 0 6px; font-size: .92rem; font-weight: 700; background: var(--card); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--edge); }
     #jump button:disabled { opacity: .35; } #jump span { text-align: center; font-size: .88rem; font-variant-numeric: tabular-nums; color: var(--muted); }
-    body.jumping { padding-bottom: calc(80px + var(--dock, 0px) + env(safe-area-inset-bottom)); }
+    body.jumping { padding-bottom: calc(80px + var(--dock, 0px) + var(--inset, env(safe-area-inset-bottom))); }
     /*/UI*/
 </style>
 </head>
@@ -101,21 +101,33 @@
     const bar = document.getElementById("jump"), page = document.documentElement, calm = matchMedia("(prefers-reduced-motion: reduce)");
     const buttons = [...bar.querySelectorAll("button")];
     const seen = node => node && node.getClientRects().length > 0;
-    let asked = 0;
+    let asked = 0, inset = 0, width = 0;
+    /* Only real changes are written: rewriting the same thing would call this function again, on every frame. */
+    const css = (name, value) => { if (page.style.getPropertyValue(name) !== value) page.style.setProperty(name, value); };
+    const off = (button, value) => { if (button.disabled !== value) button.disabled = value; };
+    /** The margin of the phone's bottom edge, kept steady: it may change while the page bounces, which would shake the text. */
+    const probe = document.createElement("i");
+    probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;width:0;height:env(safe-area-inset-bottom)";
+    document.body.append(probe);
     function show() {
         asked = 0;
+        if (width !== innerWidth) { width = innerWidth; inset = 0; }
+        inset = Math.max(inset, probe.offsetHeight);
+        css("--inset", inset + "px");
         const dock = document.querySelector(".dock"), height = seen(dock) ? dock.offsetHeight : 0, view = innerHeight;
         const own = document.querySelector(".bar .main"), long = page.scrollHeight > view * 2.2 && !seen(own);
-        page.style.setProperty("--dock", height + "px");
-        page.style.setProperty("--safe", height ? "0px" : "env(safe-area-inset-bottom)");
-        bar.hidden = !long;
-        document.body.classList.toggle("jumping", long || height > 0);
+        css("--dock", height + "px");
+        css("--safe", height ? "0px" : inset + "px");
+        if (bar.hidden === long) bar.hidden = !long;
+        const roomy = long || height > 0;
+        if (document.body.classList.contains("jumping") !== roomy) document.body.classList.toggle("jumping", roomy);
         if (!long) return;
         const step = view - height - 140, last = page.scrollHeight - view, pages = Math.ceil(last / step) + 1;
         const at = scrollY >= last - 4 ? pages : Math.min(pages, Math.round(scrollY / step) + 1);
-        bar.querySelector("span").textContent = at + " / " + pages;
-        buttons[0].disabled = buttons[1].disabled = scrollY < 4;
-        buttons[2].disabled = buttons[3].disabled = scrollY >= last - 4;
+        const count = bar.querySelector("span"), text = at + " / " + pages;
+        if (count.textContent !== text) count.textContent = text;
+        for (const b of buttons.slice(0, 2)) off(b, scrollY < 4);
+        for (const b of buttons.slice(2)) off(b, scrollY >= last - 4);
     }
     const plan = () => { asked ||= requestAnimationFrame(show); };
     for (const b of buttons) b.addEventListener("click", () => {
@@ -127,7 +139,7 @@
     addEventListener("scroll", plan, { passive: true });
     addEventListener("resize", plan);
     new ResizeObserver(plan).observe(document.body);
-    new MutationObserver(plan).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(list => { if (list.some(m => !bar.contains(m.target))) plan(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
     plan();
 })();
 </script>
